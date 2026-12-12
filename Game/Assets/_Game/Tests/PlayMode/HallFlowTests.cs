@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using XadrezRpg.Board;
 using XadrezRpg.Combat;
 using XadrezRpg.Pieces;
@@ -22,6 +23,83 @@ namespace XadrezRpg.Tests.PlayMode
             if (!board.isLoaded) yield break;
             SceneManager.SetActiveScene(SceneManager.CreateScene("Após teste do salão"));
             yield return SceneManager.UnloadSceneAsync(board);
+        }
+
+        [UnityTest]
+        public IEnumerator FanUsesFrontCardAndOnlyChargesOnValidRelease()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[] { 1 });
+            var ctrl = hall.GetComponent<RpgController>();
+            var board = Object.FindAnyObjectByType<BoardView>();
+            var pawn = new BoardCoordinate(4, 1);
+            var match = (RpgMatch)typeof(RpgController).GetField("match", flags).GetValue(ctrl);
+            match.Coins[0] = 10;
+            match.Units[pawn].Health = 1;
+            yield return null;
+            board.TryGetTile(pawn, out var tile);
+            var initialPosition = tile.transform.position;
+            board.TrySelect(pawn);
+            yield return new WaitForSeconds(hall.Art.handDuration + .2f);
+            Assert.That(tile.transform.position, Is.EqualTo(initialPosition));
+
+            var hits = new List<RaycastResult>();
+            for (int i = 0; i < 64; i++)
+            {
+                board.TryGetTile(new BoardCoordinate(i % 8, i / 8), out var square);
+                var rect = (RectTransform)square.transform;
+                var point = rect.TransformPoint(rect.rect.center);
+                EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+                Assert.That(hits.First().gameObject, Is.EqualTo(square.gameObject));
+            }
+
+            var fan = (System.Array)typeof(RpgController).GetField("fan", flags).GetValue(ctrl);
+            Rect Bounds(int i) => (Rect)fan.GetValue(i).GetType().GetField("rect").GetValue(fan.GetValue(i));
+            // Use the resting poses even if the real mouse is hovering over a card in the Editor.
+            float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1320f);
+            float width = Bounds(1).width;
+            typeof(RpgController).GetMethod("ResetFan", flags).Invoke(ctrl, null);
+            typeof(RpgController).GetMethod("ArrangeFan", flags)
+                .Invoke(ctrl, new object[] { Screen.width / scale / 2, Screen.height / scale, width, 3, 1f });
+            var left = Bounds(0);
+            var middle = Bounds(1);
+            Assert.That(left.width, Is.Positive);
+            Assert.That(left.height, Is.EqualTo(left.width * 1.5f).Within(.01f));
+            var overlap = new Vector2((left.xMax + middle.xMin) / 2, middle.center.y);
+            var front = typeof(RpgController).GetField("front", flags);
+            int Hit(Vector2 point) => (int)typeof(RpgController).GetMethod("CardUnderPointer", flags)
+                .Invoke(ctrl, new object[] { 3, point });
+            front.SetValue(ctrl, -1);
+            Assert.That(Hit(overlap), Is.EqualTo(1));
+            front.SetValue(ctrl, 0);
+            Assert.That(Hit(overlap), Is.EqualTo(0));
+
+            bool Pointer(EventType type, Vector2 pos, bool target) =>
+                (bool)typeof(RpgController).GetMethod("HandleCardPointer", flags)
+                    .Invoke(ctrl, new object[] { type, 0, pos, pawn, Hit(pos), target });
+            foreach (bool valid in new[] { false, true })
+            {
+                Assert.That(Pointer(EventType.MouseDown, overlap, false), Is.True);
+                Assert.That(Pointer(EventType.MouseDrag, Vector2.zero, false), Is.True);
+                Assert.That(match.Coins[0], Is.EqualTo(10));
+                Assert.That(Pointer(EventType.MouseUp, Vector2.zero, valid), Is.True);
+                Assert.That(Pointer(EventType.MouseUp, Vector2.zero, true), Is.False);
+                Assert.That(match.Purchased, Is.EqualTo(valid));
+                if (!valid)
+                {
+                    board.TrySelect(new BoardCoordinate(3, 1));
+                    Assert.That(board.SelectedCoordinate, Is.EqualTo(pawn));
+                    board.TrySelect(new BoardCoordinate(4, 2));
+                    Assert.That(match.IsResolving, Is.False);
+                }
+            }
+            var choice = RpgMatch.EvolutionOptions(PieceType.Pawn)[0];
+            Assert.That(match.Units[pawn].Evolution, Is.EqualTo(choice));
+            Assert.That(match.Units[pawn].Health, Is.EqualTo(1));
+            Assert.That(match.Coins[0], Is.EqualTo(10 - Resources.Load<RpgBalance>("RpgBalance").Cost(PieceType.Pawn, choice)));
         }
 
         [UnityTest]
@@ -153,6 +231,7 @@ namespace XadrezRpg.Tests.PlayMode
                 Assert.That((bool)busy.GetValue(controller), Is.False);
                 Assert.That(match.Coins[(int)side], Is.EqualTo(10 - balance.Cost(type, option)));
                 Assert.That(match.Units[at].Evolution, Is.EqualTo(option));
+                Assert.That(match.UnitDamage(match.Units[at]), Is.EqualTo(match.AttackDamage(type, option)));
                 var piece = tile.GetComponentInChildren<PieceView>();
                 string prefix = side == PieceColor.Light ? "Brancas_" : "Pretas_";
                 Assert.That(piece.Sprite.texture.name, Is.EqualTo(prefix + id.Replace("Muralha_com_Catapulta", "Muralha_Catapulta")));

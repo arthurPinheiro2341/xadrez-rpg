@@ -22,7 +22,6 @@ namespace XadrezRpg.Combat
         private RpgCombatPresentation presentation;
         private BoardVfx effects;
         private bool bot, busy, skill;
-        private BoardCoordinate? inspected;
         private BoardCoordinate? selected;
         private BoardCoordinate? lastFrom, lastTo;
         private bool lastWasAttack;
@@ -115,7 +114,7 @@ namespace XadrezRpg.Combat
         private void Click(BoardCoordinate at)
         {
             if (hall && !hall.Playing) return;
-            if (pressing) { Hints(); return; }
+            if (pressing || Time.frameCount <= ignoreDropThroughFrame) { Hints(); return; }
             if (!HumanTurn || match.IsResolving) { Hints(); return; }
             if (pending.HasValue)
             {
@@ -123,7 +122,6 @@ namespace XadrezRpg.Combat
                 return;
             }
             CancelCard();
-            inspected = null;
             if (selected.HasValue)
             {
                 var candidate = match.Actions(selected.Value).Where(a => a.To == at && a.Skill == skill).ToArray();
@@ -132,9 +130,9 @@ namespace XadrezRpg.Combat
             if (selected != at)
             {
                 skill = false;
-                openedAt = Time.unscaledTime;
+                openedAt = Time.time;
+                ResetFan();
             }
-            if (match.Units.ContainsKey(at)) inspected = at;
             selected = match.Units.TryGetValue(at, out var unit) && unit.Color == match.Turn ? at : (BoardCoordinate?)null;
             if (selected.HasValue) hall?.Sound(hall.Art.selection);
             Hints();
@@ -192,7 +190,6 @@ namespace XadrezRpg.Combat
         {
             busy = true;
             CancelCard();
-            inspected = null;
             board.ClearMoveHints();
             var mover = match.Units[action.From];
             bool botAction = bot && mover.Color == PieceColor.Dark;

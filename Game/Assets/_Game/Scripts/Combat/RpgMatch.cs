@@ -108,8 +108,11 @@ namespace XadrezRpg.Combat
         private RpgMatch(RpgBalance settings, bool initialize)
         { balance = settings; }
 
-        public int UnitDamage(RpgUnit unit) => unit.Evolution == RpgEvolution.Standard && unit.Type == PieceType.Queen
-            ? balance.valkyrieDamage : balance.Damage(unit.Type);
+        public int UnitDamage(RpgUnit unit) => AttackDamage(unit.Type, unit.Evolution);
+
+        public int AttackDamage(PieceType type, RpgEvolution evolution) =>
+            evolution == RpgEvolution.Standard && type == PieceType.Queen
+                ? balance.valkyrieDamage : balance.Damage(type);
 
         public static string BaseName(PieceType type) => NormalNames[(int)type];
         public static string UnitName(RpgUnit unit) => EvolutionName(unit.Type, unit.Evolution);

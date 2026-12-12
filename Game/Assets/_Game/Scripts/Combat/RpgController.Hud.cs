@@ -104,22 +104,127 @@ namespace XadrezRpg.Combat
             GUI.Label(rect, text, style);
         }
 
-        private static void Coin(float x, float y)
+        private static readonly Color Edge = new Color32(44, 21, 11, 255);
+        private static readonly Color Ivory = new Color32(255, 252, 225, 255);
+
+        private static void Round(Rect rect, Color color, float radius)
         {
-            var rect = new Rect(x,y,22,22);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-                new Color32(174,95,24,255), 0, 11);
-            GUI.DrawTexture(Inset(rect, 2), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-                Gold, 0, 9);
-            Label(rect, "◆", 12, Ink);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, color, 0, radius);
         }
 
-        private void Wallet(float x, PieceColor side)
+        private static Matrix4x4 Rotation(float degrees, Vector2 center) =>
+            Matrix4x4.Translate(center) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, degrees)) *
+            Matrix4x4.Translate(-center);
+
+        private static void Number(Rect rect, int value, float size)
         {
-            Frame(new Rect(x, 16, 160, 46), side == PieceColor.Light ? Paper : Pine, Gold);
-            Coin(x + 13, 28);
-            Label(new Rect(x + 38, 19, 115, 40), (side == PieceColor.Light ? "Claras  " : "Escuras  ") +
-                match.Coins[(int)side], 19, side == PieceColor.Light ? Ink : Paper, true);
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold,
+                padding = new RectOffset(), fontSize = Mathf.RoundToInt(size * (value >= 10 ? .82f : 1)),
+                wordWrap = false, clipping = TextClipping.Overflow
+            };
+            var content = new GUIContent(value.ToString());
+            float stroke = Mathf.Max(1.6f, size * .077f);
+            style.normal.textColor = new Color(0,0,0,.58f);
+            GUI.Label(new Rect(rect.position + Vector2.up * stroke * 1.65f, rect.size), content, style);
+            style.normal.textColor = Edge;
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI / 4;
+                var delta = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * stroke;
+                GUI.Label(new Rect(rect.position + delta, rect.size), content, style);
+            }
+            style.normal.textColor = Ivory;
+            GUI.Label(rect, content, style);
+        }
+
+        private static void Medal(Vector2 center, float d, int gold)
+        {
+            var r = new Rect(center - Vector2.one * (d / 2), Vector2.one * d);
+            float rim = d * .055f;
+            Round(new Rect(r.x+1,r.y+3,d,d), new Color(0,0,0,.45f),d/2);
+            Round(r, Edge, d/2);
+            Round(Inset(r, rim), new Color32(255,240,126,255), d/2);
+            Round(Inset(r, 2*rim), new Color32(177,87,8,255), d/2);
+            Round(Inset(r, 2.65f*rim), new Color32(255,191,9,255), d/2);
+            Number(r, gold, d * .65f);
+        }
+
+        private static void AttackBadge(Vector2 center, float d, int attack)
+        {
+            var r = new Rect(center.x-d*.62f,center.y-d*.45f,1.24f*d,.9f*d);
+            Round(r, Edge, d*.16f);
+            Round(Inset(r,d*.047f),Gold,d*.13f);
+            Round(Inset(r,d*.094f),new Color32(206,99,9,255),d*.08f);
+            var matrix = GUI.matrix;
+            var hilt = center + new Vector2(-.4f*d,.16f*d);
+            GUI.matrix *= Rotation(28,hilt);
+            void Bar(float x, float y, float w, float h, Color color)
+            {
+                var blade = new Rect(hilt.x+x*d,hilt.y+y*d,w*d,h*d);
+                Fill(Inset(blade,-.03f*d),Edge);
+                Fill(blade,color);
+            }
+            Bar(-.04f,0,.08f,.24f,Gold);
+            Bar(-.077f,-.65f,.154f,.63f,Ivory);
+            Bar(-.18f,-.045f,.36f,.075f,Gold);
+            GUI.matrix = matrix;
+            r.x += .18f*d;
+            Number(r,attack,d*.64f);
+        }
+
+        private static void LifeBadge(Vector2 center, float d, int life)
+        {
+            var matrix = GUI.matrix;
+            void Heart(float s, Color color)
+            {
+                float a = s*.56f;
+                Round(new Rect(center.x-a,center.y-a*.78f,a,a),color,a/2);
+                Round(new Rect(center.x,center.y-a*.78f,a,a),color,a/2);
+                GUI.matrix = matrix * Rotation(45,center);
+                Round(new Rect(center.x-a*.65f,center.y-a*.65f,a*1.3f,a*1.3f),color,s*.08f);
+                GUI.matrix = matrix;
+            }
+            Heart(d*1.12f,Edge);
+            Heart(d, new Color32(255,132,95,255));
+            Heart(d*.89f,new Color32(193,27,36,255));
+            Number(new Rect(center.x-d/2,center.y-d*.54f,d,d),life,d*.62f);
+        }
+
+        private void Wallet(PieceColor side)
+        {
+            bool light = side == PieceColor.Light;
+            Rect slot = hall.ScoreSlot(light ? -1 : 1);
+            float d = slot.height * .83f;
+            Medal(new Vector2(slot.xMax - d / 2, slot.center.y), d, match.Coins[(int)side]);
+            slot.width -= d + slot.width * .025f;
+            CardText(slot, light ? "Claras" : "Escuras", Mathf.RoundToInt(slot.height * .32f), Ivory, true);
+        }
+
+        private void DrawScore()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Wallet(PieceColor.Light);
+            Wallet(PieceColor.Dark);
+            Rect slot = hall.ScoreSlot(0);
+            string player = match.Turn == PieceColor.Light ? "Claras" : bot ? "Bot · Escuras" : "Escuras";
+            string turn = match.Winner.HasValue ? status.text : $"Turno {match.TurnNumber}   •   {player}";
+            CardText(slot, turn, Mathf.RoundToInt(slot.height * .42f), Paper, true);
+        }
+
+        private void PieceTooltip(Vector2 mouse, float width, float height, RpgUnit unit)
+        {
+            var text = PieceDetails(unit);
+            var style = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true,
+                alignment = TextAnchor.MiddleLeft, padding = new RectOffset() };
+            style.normal.textColor = Ivory;
+            const float w = 296;
+            var h = style.CalcHeight(new GUIContent(text), w-28) + 24;
+            var tip = new Rect(mouse.x + w + 22 > width ? mouse.x-w-18 : mouse.x+18,
+                Mathf.Clamp(mouse.y-h*.5f,8,height-h-8), w, h);
+            Frame(tip, Pine, Gold);
+            GUI.Label(Inset(tip,12), text, style);
         }
 
         private void OnGUI()
@@ -131,23 +236,11 @@ namespace XadrezRpg.Combat
             float width = Screen.width / scale;
             float height = Screen.height / scale;
             var pointer = Event.current.mousePosition;
+            DrawScore();
             var matrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float middle = width / 2;
-            Wallet(middle - 350, PieceColor.Light);
-            Wallet(middle + 190, PieceColor.Dark);
-            Frame(new Rect(middle - 178, 10, 356, 58), Pine, Gold);
-            string player = match.Turn == PieceColor.Light ? "Claras" : bot ? "Bot · Escuras" : "Escuras";
-            string turn = match.Winner.HasValue ? status.text : $"Turno {match.TurnNumber}   •   {player}";
-            Label(new Rect(middle - 173, 14, 346, 50), turn, 22, Paper, true);
 
-            var hovered = HoveredUnit(pointer);
-            if (hovered == null && inspected.HasValue) match.Units.TryGetValue(inspected.Value, out hovered);
-            if (!busy && hovered != null && !dragging && !pending.HasValue)
-            {
-                Frame(new Rect(20, height * 0.34f, 288, 215), Pine, Gold);
-                Label(new Rect(31, height * 0.34f + 9, 266, 197), PieceDetails(hovered), 17, Paper);
-            }
             DrawLog(width);
             if (HumanTurn && selected.HasValue && match.Units.TryGetValue(selected.Value, out var unit))
             {
@@ -175,6 +268,8 @@ namespace XadrezRpg.Combat
                 }
                 if (!unit.Evolved) DrawHand(selected.Value, unit, middle, height, pointer, scale);
             }
+            if (!busy && !pending.HasValue && HoveredUnit(pointer) is RpgUnit hovered)
+                PieceTooltip(pointer/scale,width,height,hovered);
             GUI.matrix = matrix;
         }
 
@@ -253,112 +348,5 @@ namespace XadrezRpg.Combat
             GUI.Label(rect, content, style);
         }
 
-        private void DrawHand(BoardCoordinate at, RpgUnit unit, float middle, float height, Vector2 pointer, float scale)
-        {
-            var options = RpgMatch.EvolutionOptions(unit.Type);
-            var input = Event.current;
-            Vector2 mouse = pointer / scale;
-            float progress = Mathf.SmoothStep(0, 1, (Time.unscaledTime - openedAt) / hall.Art.handDuration);
-            // Stack portrait cards beside the board so a selected back-rank piece remains targetable.
-            float gap = hall.Art.hoverLift + 6;
-            float top = showHistory ? 482 : 232;
-            float width = Mathf.Min(hall.Art.cardWidth, (height - top - options.Count * gap) / (1.5f * Mathf.Max(1, options.Count)));
-            float cardHeight = width * 1.5f;
-            RpgPurchase? preview = null;
-            for (int i = 0; i < options.Count; i++)
-            {
-                var purchase = new RpgPurchase(at, options[i]);
-                float y = height - 12 - cardHeight - (options.Count - 1 - i) * (cardHeight + gap);
-                var rect = new Rect(middle * 2 - progress * (width + 20), y, width, cardHeight);
-                bool over = new Rect(rect.x, rect.y - lift[i], width, rect.height + lift[i]).Contains(mouse);
-                bool enabled = match.CanEvolve(purchase);
-                if (input.type == EventType.Repaint)
-                    lift[i] = Mathf.MoveTowards(lift[i], over && enabled ? hall.Art.hoverLift : 0, Time.unscaledDeltaTime * 160);
-                rect.y -= lift[i];
-                if (over && input.type == EventType.MouseDown && input.button == 0)
-                {
-                    CancelCard();
-                    if (enabled) PickCard(purchase, mouse);
-                    input.Use();
-                }
-                bool chosen = pending?.Evolution == options[i];
-                if (over || (chosen && !preview.HasValue)) preview = purchase;
-                DrawCard(rect, unit, purchase, enabled, chosen || over);
-            }
-            if (preview.HasValue && !dragging)
-            {
-                if (preview.Value.Evolution == RpgEvolution.Necromancer)
-                    DrawRevivePreview(unit.Color, balance.reviveUses);
-                var large = new Rect(14, height * 0.5f - 228, 304, 456);
-                DrawCard(large, unit, preview.Value, match.CanEvolve(preview.Value), true);
-            }
-            if (!pending.HasValue) return;
-            if (input.type == EventType.MouseDown && input.button == 1)
-            {
-                CancelCard();
-                input.Use();
-                return;
-            }
-            if (pressing && Vector2.Distance(mouse, pressPoint) > 6) dragging = true;
-            board.TryGetTile(at, out var tile);
-            var target = (RectTransform)tile.transform;
-            var screen = new Vector2(pointer.x, Screen.height - pointer.y);
-            bool onTarget = RectTransformUtility.RectangleContainsScreenPoint(target, screen);
-            if (input.type == EventType.MouseUp && input.button == 0 && pressing)
-            {
-                pressing = false;
-                if (dragging) FinishCard(onTarget ? at : (BoardCoordinate?)null);
-                input.Use();
-                return;
-            }
-            Vector2 size = target.rect.size * target.lossyScale.x / scale;
-            Vector2 center = new Vector2(target.position.x, Screen.height - target.position.y) / scale;
-            var outline = new Rect(center - size / 2, size);
-            GUI.DrawTexture(outline, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-                onTarget ? Color.green : Gold, 4, 5);
-            if (dragging)
-            {
-                float x = mouse.x + 18 + width > middle * 2 ? mouse.x - width - 18 : mouse.x + 18;
-                DrawCard(new Rect(x, Mathf.Clamp(mouse.y - cardHeight / 2, 0, height - cardHeight), width, cardHeight), unit, pending.Value, true, true);
-            }
-            var prompt = new Rect(middle - 220, height - 210, 440, 38);
-            Frame(prompt, Pine, Gold);
-            Label(prompt, onTarget ? "Solte ou clique para evoluir" : "Destino válido • " + at + "     Esc para cancelar", 17, Paper);
-        }
-
-        private void DrawCard(Rect rect, RpgUnit unit, RpgPurchase purchase, bool enabled, bool highlight)
-        {
-            var option = purchase.Evolution;
-            int cost = balance.Cost(unit.Type, option);
-            if (cardFaces.TryGetValue((unit.Color, unit.Type, option), out var face) && face)
-            {
-                var tint = GUI.color;
-                if (!enabled) GUI.color = tint * new Color(0.75f, 0.75f, 0.75f);
-                GUI.DrawTexture(rect, face);
-                GUI.color = tint;
-                if (highlight && hall.Art.cardHighlight) GUI.DrawTexture(rect, hall.Art.cardHighlight);
-                Rect Field(float x, float y, float w, float h) =>
-                    new Rect(rect.x + rect.width * x, rect.y + rect.height * y, rect.width * w, rect.height * h);
-                int font = Mathf.RoundToInt(rect.width * 0.085f);
-                CardText(Field(0.227f, 0.034f, 0.695f, 0.083f), RpgMatch.EvolutionName(unit.Type, option), font, Paper, true);
-                CardText(Field(0.054f, 0.039f, 0.141f, 0.079f), cost.ToString(), font + 3, Ink, true);
-                CardText(Field(0.078f, 0.728f, 0.844f, 0.209f), match.Describe(unit.Type, option), font - 1, Ink);
-                if (!enabled)
-                {
-                    Rect reason = Field(0.045f, 0.596f, 0.91f, 0.087f);
-                    Fill(reason, Pine);
-                    CardText(Inset(reason, 1), DisabledReason(unit, cost), font - 2, Paper, true);
-                }
-                return;
-            }
-            Frame(rect, Paper, Gold);
-            Label(Inset(rect, 8), RpgMatch.EvolutionName(unit.Type, option) + "  ·  " + cost + "\n" +
-                (enabled ? match.Describe(unit.Type, option) : DisabledReason(unit, cost)), 15, Ink);
-        }
-
-        private string DisabledReason(RpgUnit unit, int cost) =>
-            unit.PetrifiedTurns > 0 ? "Peça petrificada" :
-            match.Purchased ? "Limite do turno atingido" :
-                    match.Coins[(int)unit.Color] < cost ? "Moedas insuficientes" : "Ação extra em curso";
     }
 }

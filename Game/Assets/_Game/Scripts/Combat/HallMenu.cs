@@ -19,7 +19,11 @@ namespace XadrezRpg.Combat
         Canvas canvas;
         GraphicRaycaster raycaster;
         RectTransform frame;
+        RectTransform title;
+        Rect scenery;
         SpriteRenderer room;
+        SpriteRenderer terrace;
+        Sprite table;
         Light2D ambient, sun;
         Camera sceneCamera;
         Action<int> begin;
@@ -30,6 +34,7 @@ namespace XadrezRpg.Combat
         {
             canvas = ui;
             frame = boardFrame;
+            title = canvas.transform.Find("Title") as RectTransform;
             begin = start;
             raycaster = ui.GetComponent<GraphicRaycaster>();
             Art = Resources.Load<HallSettings>("HallSettings");
@@ -38,6 +43,15 @@ namespace XadrezRpg.Combat
             room = new GameObject("Terraço e mesa").AddComponent<SpriteRenderer>();
             room.sprite = Art.hall;
             room.sharedMaterial = Art.litMaterial;
+            if (Art.terrace && Art.hall)
+            {
+                terrace = new GameObject("Terraço ao fundo").AddComponent<SpriteRenderer>();
+                terrace.sprite = Art.terrace;
+                terrace.sharedMaterial = Art.litMaterial;
+                terrace.sortingOrder = room.sortingOrder - 1;
+                table = TableSilhouette(Art.hall);
+                room.sprite = table;
+            }
             ambient = MakeLight("Ambiente", Light2D.LightType.Global);
             sun = MakeLight("Sol do terraço", Light2D.LightType.Point);
             master = PlayerPrefs.GetFloat("hall.master", 1);
@@ -50,6 +64,48 @@ namespace XadrezRpg.Combat
             SetPage(Page.Home);
             reveal = 1;
             if (nextMode >= 0) { int requested = nextMode; nextMode = -1; StartMatch(requested); }
+        }
+
+        // Trace the carved rim in the 1536 x 864 reference, leaving both source PNGs intact.
+        // Each column joins the upper edge to the foot of the table.
+        static Sprite TableSilhouette(Sprite source)
+        {
+            Vector2[] rim = {
+                new(170,80), new(179,72), new(205,47), new(320,47), new(351,30), new(375,23),
+                new(485,25), new(618,31), new(620,10), new(631,21), new(653,20),
+                new(709,0), new(827,0), new(883,20), new(905,21), new(916,10),
+                new(918,31), new(1051,25), new(1161,23), new(1185,30), new(1216,47),
+                new(1331,47), new(1357,72), new(1366,80)
+            };
+            var vertices = new Vector2[rim.Length * 2];
+            var triangles = new ushort[(rim.Length - 1) * 6];
+            var unit = new Vector2(source.rect.width / 1536, source.rect.height / 864);
+            for (int i = 0; i < rim.Length; i++)
+            {
+                int v = 2 * i;
+                vertices[v] = Vector2.Scale(new Vector2(rim[i].x, 864 - rim[i].y), unit);
+                bool corner = i == 0 || i == rim.Length - 1;
+                vertices[v+1] = Vector2.Scale(new Vector2(rim[i].x, corner ? 15 : 7), unit);
+                if (i == rim.Length - 1) break;
+                int t = i * 6;
+                triangles[t] = (ushort)v;
+                triangles[t+1] = (ushort)(v+2);
+                triangles[t+2] = (ushort)(v+1);
+                triangles[t+3] = (ushort)(v+1);
+                triangles[t+4] = (ushort)(v+2);
+                triangles[t+5] = (ushort)(v+3);
+            }
+            var sprite = Instantiate(source);
+            sprite.OverrideGeometry(vertices, triangles);
+            return sprite;
+        }
+
+        void OnDestroy()
+        {
+            Time.timeScale = 1;
+            if (table) Destroy(table);
+            if (terrace) Destroy(terrace.gameObject);
+            if (room) Destroy(room.gameObject);
         }
 
         Light2D MakeLight(string label, Light2D.LightType type)
@@ -101,25 +157,70 @@ namespace XadrezRpg.Combat
             reveal = Mathf.MoveTowards(reveal, leaving ? 1 : 0, Time.unscaledDeltaTime * 5);
         }
 
+        // Normalized locations of the three recessed panels in Arena_Terraco_Aproximada.
+        // Coordinates are in screen pixels, measured from the upper left like IMGUI.
+        internal Rect ScoreSlot(int side)
+        {
+            float x = scenery.center.x + side * Art.walletOffset * scenery.width;
+            float y = scenery.y + Art.scoreCenterY * scenery.height;
+            float width = scenery.width * (side == 0 ? .25f : .09f);
+            float height = scenery.height * .068f;
+            return new Rect(x - width / 2, y - height / 2, width, height);
+        }
+
         void LateUpdate()
         {
-            if (!room || !room.sprite || !sceneCamera) return;
+            if (!room || !room.sprite || !sceneCamera || Screen.height == 0) return;
             Vector2 image = room.sprite.rect.size;
-            float pixels = Mathf.Min(Screen.height, Screen.width * image.y / image.x);
+            // Give the props some room at 16:10, without zooming into the table on wide displays.
+            float tableHeight = Mathf.Clamp(Screen.width / 1.9f, Screen.height * .91f, Screen.height);
+            // On ultrawide displays the foreground still needs to cover the old wooden inset.
+            tableHeight = Mathf.Max(tableHeight, Screen.width * .46f);
+            float pixels = terrace ? tableHeight * Art.sceneryZoom :
+                Mathf.Max(Screen.height, Screen.width * image.y / image.x) * Mathf.Max(1, Art.sceneryZoom);
+            float overflow = Mathf.Max(0, pixels - Screen.height);
+            float cropTop = Mathf.Min(overflow * Mathf.Clamp01((1 + Art.cropBias) * .5f), pixels * .045f);
+            float shift = cropTop - (pixels - Screen.height) * .5f;
+            float imageWidth = pixels * image.x / image.y;
+            scenery = new Rect((Screen.width - imageWidth) / 2, -cropTop, imageWidth, pixels);
             float worldPerPixel = 2 * sceneCamera.orthographicSize / Screen.height;
-            float scale = pixels * worldPerPixel / room.sprite.bounds.size.y;
+            float scale = pixels * worldPerPixel / Art.hall.bounds.size.y;
             room.transform.localScale = Vector3.one * scale;
             Vector3 center = sceneCamera.ViewportToWorldPoint(new Vector3(0.5f,0.5f,10));
-            room.transform.position = center;
+            if (terrace)
+            {
+                // Keep the goblets outside the new rim. Only the distant layer covers the viewport.
+                var bounds = terrace.sprite.bounds.size;
+                float width = Mathf.Max(Screen.width, imageWidth * 1.31f);
+                float backdrop = Mathf.Max(Screen.height / bounds.y, width / bounds.x);
+                terrace.transform.localScale = Vector3.one * (backdrop * worldPerPixel);
+                // Hide the original terrace's lower rail behind the new rim.
+                float height = bounds.y * backdrop;
+                float rail = Screen.height * .5f + height * .366f;
+                float lift = Mathf.Clamp(rail - scenery.yMax + pixels * .012f, 0, (height - Screen.height) * .5f);
+                terrace.transform.position = center + Vector3.up * (lift * worldPerPixel);
+            }
+            room.transform.position = center + Vector3.up * (shift * worldPerPixel);
             ambient.color = Art.ambient;
             ambient.intensity = Art.ambientIntensity;
             sun.color = Art.sunlight;
             sun.intensity = Art.sunlightIntensity;
             sun.pointLightOuterRadius = Mathf.Max(0.1f, Art.sunRadius * scale);
             sun.transform.localPosition = Vector2.Scale(Art.window,room.sprite.bounds.size);
-            float size = pixels * Art.boardHeight / canvas.scaleFactor;
+            // The entire frame, including the BoardView grid, scales as one square.
+            bool classic = mode == 2;
+            float size = Mathf.Min(Screen.width * .96f, Screen.height * Art.boardHeight) / canvas.scaleFactor;
             frame.localScale = Vector3.one * (size / frame.rect.width);
-            frame.anchoredPosition = Art.boardOffset * (pixels / canvas.scaleFactor);
+            Vector2 offset = Art.boardOffset;
+            if (classic)
+            {
+                offset.y = 0;
+                if (title) title.anchoredPosition = new Vector2(0, -ScoreSlot(0).center.y / canvas.scaleFactor);
+            }
+            // Keep the board below the carved lip when the viewport is wider than 16:9.
+            float lip = scenery.y + .165f * scenery.height;
+            offset.y = Mathf.Min(offset.y, .5f - (lip + size * canvas.scaleFactor / 2) / Screen.height);
+            frame.anchoredPosition = offset * (Screen.height / canvas.scaleFactor);
         }
 
         void Fade(AudioSource source, bool active)
@@ -259,6 +360,5 @@ namespace XadrezRpg.Combat
             PlayerPrefs.Save();
         }
 
-        void OnDestroy() { Time.timeScale = 1; }
     }
 }
