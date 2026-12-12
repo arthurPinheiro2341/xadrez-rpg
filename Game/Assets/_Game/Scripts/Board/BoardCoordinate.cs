@@ -87,7 +87,8 @@ namespace XadrezRpg.Board
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(file, rank);
+            // All valid squares have distinct keys, including on Mono.
+            return rank * BoardSize + file;
         }
 
         public override string ToString()

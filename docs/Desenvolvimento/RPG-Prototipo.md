@@ -40,7 +40,7 @@ O salto usa `jumpDuration` (0,35 s) e `jumpHeight` (45 unidades de Canvas). A ba
 
 A pedra da catapulta usa `projectileDuration` (0,42 s), `projectileHeight` (70), `projectileSize` (22) e `projectileRotation` (360° por disparo). O voo usa o mesmo tempo até o impacto enquanto o sprite estiver ausente.
 
-O menu oferece dificuldade Fácil, Médio e Difícil, com Médio como padrão. A escolha vale para as próximas jogadas e é mantida ao reiniciar durante a sessão. Fácil escolhe ações aleatórias e pode adiar compras. Médio prioriza dano, capturas letais, Rei, cura e avanço, e compra evoluções considerando custo e vida restante. Difícil simula até seis ações candidatas e até seis respostas, incluindo uma possível compra do adversário e ações extras da Valkíria. A busca é limitada: não é um motor competitivo. Nenhum nível recebe renda, vida, alcance ou dano adicional.
+O menu oferece Fácil, Médio (padrão) e Difícil. Os três níveis simulam compras, jogadas e respostas. A escolha se mantém ao reiniciar durante a sessão. O Fácil compara posições com pesos simples e varia entre opções próximas. O Médio considera também mobilidade, vulnerabilidade e ataques coordenados. O Difícil avalia aproximações ao Rei, exposição de peças poderosas e continua sequências táticas. A busca usa o turno real da posição, inclusive quando a Valkíria joga outra vez. Todos seguem as mesmas regras de vida, dano, alcance, ações e renda. Consulte [configuração, limites e torneio da IA](IA.md).
 
 Cada ação do bot tem uma prévia de 0,7 s e uma pausa de resultado de 0,8 s, configuráveis em `actionPreviewDuration` e `actionResultDuration`. Origem e destino ficam destacados até a próxima seleção. Acompanhe a mensagem breve da jogada do bot.
 

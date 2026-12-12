@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -64,6 +66,7 @@ namespace XadrezRpg.Combat
 
         public void Initialize(BoardView boardView, Text statusText, RpgBalance settings, bool againstBot)
         {
+            CancelSearch();
             hall = GetComponent<HallMenu>();
             board = boardView; status = statusText; bot = againstBot;
             balance = settings != null ? settings : Resources.Load<RpgBalance>("RpgBalance");
@@ -106,6 +109,7 @@ namespace XadrezRpg.Combat
 
         private void OnDestroy()
         {
+            CancelSearch();
             if (board != null) board.SelectionChanged -= Click;
             effects?.Dispose();
             presentation?.Dispose();
@@ -313,28 +317,88 @@ namespace XadrezRpg.Combat
             if (bot && match.Turn == PieceColor.Dark && !match.Winner.HasValue) StartCoroutine(BotTurn());
         }
 
+        private CancellationTokenSource search;
+        private int generation;
+        public BotResult LastSearch { get; private set; }
+
+        internal void CancelSearch()
+        {
+            generation++;
+            search?.Cancel();
+            search?.Dispose();
+            search = null;
+        }
+
+        private void OnDisable() => CancelSearch();
+
+        private bool SameTurn(RpgMatch game, int ticket) =>
+            ticket == generation && ReferenceEquals(match, game) && bot &&
+            game.Turn == PieceColor.Dark && !game.IsResolving && !game.Winner.HasValue;
+
         private IEnumerator BotTurn()
         {
+            CancelSearch();
             busy = true;
             status.text = "Bot pensando…";
+            var game = match;
+            int ticket = generation;
+            var snapshot = game.Copy();
+            var limits = balance.Profile(Difficulty).Snapshot();
+            var seed = botRandom.Next();
+            search = new CancellationTokenSource();
+            var token = search.Token;
+            var task = Task.Run(() => RpgBot.Search(snapshot, limits, seed, token), token);
             yield return new WaitForSeconds(balance.botDelay);
-            var purchase = RpgBot.ChooseEvolution(match, balance, Difficulty, botRandom);
-            if (purchase.HasValue && match.Evolve(purchase.Value))
+            while (SameTurn(game, ticket) && (!task.IsCompleted || Time.timeScale == 0 || (hall && !hall.Playing)))
+                yield return null;
+
+            if (ticket != generation) yield break;
+            search.Dispose();
+            search = null;
+            if (!SameTurn(game, ticket) || task.IsCanceled) { busy = false; yield break; }
+            if (task.IsFaulted)
             {
-                var at = purchase.Value.At;
-                yield return RevealEvolution(at);
-                busy = true;
-                string purchaseMessage = "Bot evoluiu " + at + " para " + RpgMatch.UnitName(match.Units[at]) + ".";
-                Record(purchaseMessage);
-                Notify(purchaseMessage);
+                Debug.LogException(task.Exception);
+                busy = false;
+                yield break;
             }
-            var action = RpgBot.ChooseAction(match, balance, Difficulty, botRandom);
-            if (!action.HasValue)
+            var result = task.Result;
+            if (result.Key != game.PositionKey())
+            {
+                // Discard stale decisions. A fresh dark position needs its own search.
+                StartCoroutine(BotTurn());
+                yield break;
+            }
+            LastSearch = result;
+            if (!result.Plan.HasValue)
             {
                 status.text = "Sem ações disponíveis. Reinicie a partida.";
-                busy = false; yield break;
+                busy = false;
+                yield break;
             }
-            yield return Resolve(action.Value);
+            var plan = result.Plan.Value;
+            if (!plan.Legal(game)) { busy = false; yield break; }
+            if (plan.Purchase.HasValue)
+            {
+                var purchase = plan.Purchase.Value;
+                if (!game.Evolve(purchase)) { busy = false; yield break; }
+                var expected = game.PositionKey();
+                yield return RevealEvolution(purchase.At);
+                busy = true;
+                while (ticket == generation && (Time.timeScale == 0 || (hall && !hall.Playing))) yield return null;
+                if (ticket != generation) yield break;
+                if (!SameTurn(game, ticket) || game.PositionKey() != expected)
+                {
+                    busy = false;
+                    if (SameTurn(game, ticket)) StartCoroutine(BotTurn());
+                    yield break;
+                }
+                string message = "Bot evoluiu " + purchase.At + " para " + RpgMatch.UnitName(game.Units[purchase.At]) + ".";
+                Record(message);
+                Notify(message);
+            }
+            if (!new BotPlan(null, plan.Action).Legal(game)) { busy = false; yield break; }
+            yield return Resolve(plan.Action);
         }
 
         private void Record(string message)

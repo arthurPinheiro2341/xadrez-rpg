@@ -10,7 +10,8 @@ A cena `Game/Assets/_Game/Scenes/Board.unity` contém o Canvas, a moldura, as 64
 | `Turns/ChessGame` | Regras clássicas e geração dos movimentos básicos usados pelo RPG |
 | `Combat/HallMenu` e `HallSettings` | Menu, pausa, cenário, iluminação, som e referências das cartas |
 | `Combat/RpgMatch` e `RpgBalance` | Estado da partida, turnos, compras, evolução, dano, habilidades e vitória |
-| `Combat/RpgBot` | Escolha de compras e ações, com simulações em cópias da partida |
+| `Combat/RpgBot`, `BotEvaluation` e `BotProfile` | Busca adversarial local, avaliação e orçamentos por nível. [Guia de testes](IA.md) |
+| `Combat/RpgMatch.Search` e `RpgRules` | Cópias isoladas, identificação de posições e dados numéricos sem dependência do Editor |
 | `Combat/RpgController` e `RpgController.Hud` | Entrada, cartas, seleção, histórico e atualização das peças |
 | `Combat/RpgCombatPresentation` | Salto, projétil e barras de vida e escudo |
 

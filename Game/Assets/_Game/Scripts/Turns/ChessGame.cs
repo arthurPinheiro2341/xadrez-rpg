@@ -54,6 +54,22 @@ namespace XadrezRpg.Turns
             Reset();
         }
 
+        // Scratch board used only to enumerate pseudo-legal moves, never to play a classic game.
+        private ChessPiece[,,] geometryPieces;
+        internal static ChessGame CreateGeometry() => new ChessGame(false)
+        {
+            geometryPieces = new ChessPiece[2, 6, 2]
+        };
+
+        internal void ClearGeometry() => Array.Clear(board, 0, board.Length);
+
+        internal void PlaceForGeometry(BoardCoordinate at, PieceType type, PieceColor color)
+        {
+            bool moved = type != PieceType.Pawn || at.Rank != (color == PieceColor.Light ? 1 : 6);
+            board[at.File, at.Rank] = geometryPieces[(int)color, (int)type, moved ? 1 : 0]
+                ??= new ChessPiece(type, color, moved);
+        }
+
         public void Reset()
         {
             LoadFen(InitialFen);
@@ -241,38 +257,46 @@ namespace XadrezRpg.Turns
         // RPG combat shares classical geometry, but permits attacking the King and ignores check.
         public IEnumerable<ChessMove> GeneratePseudoLegalMoves(BoardCoordinate from)
         {
+            var moves = new List<ChessMove>(16);
+            CollectMoves(from, moves, true);
+            return moves;
+        }
+
+        // The search reuses a buffer instead of allocating iterator chains for every piece.
+        internal void CollectMoves(BoardCoordinate from, List<ChessMove> moves, bool castling)
+        {
             ChessPiece piece = GetPiece(from);
             if (piece == null)
             {
-                yield break;
+                return;
             }
 
             switch (piece.Type)
             {
                 case PieceType.Pawn:
-                    foreach (ChessMove move in GeneratePawnMoves(from, piece)) yield return move;
+                    GeneratePawnMoves(from, piece, moves);
                     break;
                 case PieceType.Knight:
-                    foreach (ChessMove move in GenerateOffsetMoves(from, piece, KnightOffsets)) yield return move;
+                    GenerateOffsetMoves(from, piece, KnightOffsets, moves);
                     break;
                 case PieceType.Bishop:
-                    foreach (ChessMove move in GenerateSlidingMoves(from, piece, DiagonalDirections)) yield return move;
+                    GenerateSlidingMoves(from, piece, DiagonalDirections, moves);
                     break;
                 case PieceType.Rook:
-                    foreach (ChessMove move in GenerateSlidingMoves(from, piece, OrthogonalDirections)) yield return move;
+                    GenerateSlidingMoves(from, piece, OrthogonalDirections, moves);
                     break;
                 case PieceType.Queen:
-                    foreach (ChessMove move in GenerateSlidingMoves(from, piece, OrthogonalDirections)) yield return move;
-                    foreach (ChessMove move in GenerateSlidingMoves(from, piece, DiagonalDirections)) yield return move;
+                    GenerateSlidingMoves(from, piece, OrthogonalDirections, moves);
+                    GenerateSlidingMoves(from, piece, DiagonalDirections, moves);
                     break;
                 case PieceType.King:
-                    foreach (ChessMove move in GenerateOffsetMoves(from, piece, KingOffsets)) yield return move;
-                    foreach (ChessMove move in GenerateCastlingMoves(from, piece)) yield return move;
+                    GenerateOffsetMoves(from, piece, KingOffsets, moves);
+                    if (castling) moves.AddRange(GenerateCastlingMoves(from, piece));
                     break;
             }
         }
 
-        private IEnumerable<ChessMove> GeneratePawnMoves(BoardCoordinate from, ChessPiece pawn)
+        private void GeneratePawnMoves(BoardCoordinate from, ChessPiece pawn, List<ChessMove> moves)
         {
             int direction = pawn.Color == PieceColor.Light ? 1 : -1;
             int startingRank = pawn.Color == PieceColor.Light ? 1 : 6;
@@ -281,17 +305,14 @@ namespace XadrezRpg.Turns
             if (TryCoordinate(from.File, from.Rank + direction, out BoardCoordinate oneStep)
                 && GetPiece(oneStep) == null)
             {
-                foreach (ChessMove move in CreatePawnDestinationMoves(from, oneStep, promotionRank, false, false))
-                {
-                    yield return move;
-                }
+                CreatePawnDestinationMoves(from, oneStep, promotionRank, false, false, moves);
 
                 if (from.Rank == startingRank
                     && !pawn.HasMoved
                     && TryCoordinate(from.File, from.Rank + direction * 2, out BoardCoordinate twoSteps)
                     && GetPiece(twoSteps) == null)
                 {
-                    yield return new ChessMove(from, twoSteps);
+                    moves.Add(new ChessMove(from, twoSteps));
                 }
             }
 
@@ -305,10 +326,7 @@ namespace XadrezRpg.Turns
                 ChessPiece targetPiece = GetPiece(target);
                 if (targetPiece != null && targetPiece.Color != pawn.Color)
                 {
-                    foreach (ChessMove move in CreatePawnDestinationMoves(from, target, promotionRank, true, false))
-                    {
-                        yield return move;
-                    }
+                    CreatePawnDestinationMoves(from, target, promotionRank, true, false, moves);
                 }
                 else if (EnPassantTarget.HasValue && EnPassantTarget.Value == target)
                 {
@@ -318,35 +336,35 @@ namespace XadrezRpg.Turns
                         && capturedPawn.Color != pawn.Color
                         && capturedPawn.Type == PieceType.Pawn)
                     {
-                        yield return new ChessMove(from, target, null, true, true);
+                        moves.Add(new ChessMove(from, target, null, true, true));
                     }
                 }
             }
         }
 
-        private static IEnumerable<ChessMove> CreatePawnDestinationMoves(
+        private static void CreatePawnDestinationMoves(
             BoardCoordinate from,
             BoardCoordinate to,
             int promotionRank,
             bool capture,
-            bool enPassant)
+            bool enPassant, List<ChessMove> moves)
         {
             if (to.Rank != promotionRank)
             {
-                yield return new ChessMove(from, to, null, capture, enPassant);
-                yield break;
+                moves.Add(new ChessMove(from, to, null, capture, enPassant));
+                return;
             }
 
             foreach (PieceType promotion in PromotionTypes)
             {
-                yield return new ChessMove(from, to, promotion, capture, enPassant);
+                moves.Add(new ChessMove(from, to, promotion, capture, enPassant));
             }
         }
 
-        private IEnumerable<ChessMove> GenerateOffsetMoves(
+        private void GenerateOffsetMoves(
             BoardCoordinate from,
             ChessPiece piece,
-            IEnumerable<(int file, int rank)> offsets)
+            (int file, int rank)[] offsets, List<ChessMove> moves)
         {
             foreach ((int file, int rank) offset in offsets)
             {
@@ -358,15 +376,15 @@ namespace XadrezRpg.Turns
                 ChessPiece occupant = GetPiece(to);
                 if (occupant == null || occupant.Color != piece.Color)
                 {
-                    yield return new ChessMove(from, to, null, occupant != null);
+                    moves.Add(new ChessMove(from, to, null, occupant != null));
                 }
             }
         }
 
-        private IEnumerable<ChessMove> GenerateSlidingMoves(
+        private void GenerateSlidingMoves(
             BoardCoordinate from,
             ChessPiece piece,
-            IEnumerable<(int file, int rank)> directions)
+            (int file, int rank)[] directions, List<ChessMove> moves)
         {
             foreach ((int file, int rank) direction in directions)
             {
@@ -377,13 +395,13 @@ namespace XadrezRpg.Turns
                     ChessPiece occupant = GetPiece(to);
                     if (occupant == null)
                     {
-                        yield return new ChessMove(from, to);
+                        moves.Add(new ChessMove(from, to));
                     }
                     else
                     {
                         if (occupant.Color != piece.Color)
                         {
-                            yield return new ChessMove(from, to, null, true);
+                            moves.Add(new ChessMove(from, to, null, true));
                         }
 
                         break;

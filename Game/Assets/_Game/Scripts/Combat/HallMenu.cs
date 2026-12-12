@@ -331,6 +331,7 @@ namespace XadrezRpg.Combat
         System.Collections.IEnumerator ChangeScene()
         {
             leaving = true;
+            GetComponent<RpgController>()?.CancelSearch();
             yield return new WaitUntil(() => reveal >= 1 && menuTrack.volume == 0 && gameTrack.volume == 0);
             SceneManager.LoadScene(gameObject.scene.name);
         }

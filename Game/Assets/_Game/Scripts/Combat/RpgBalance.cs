@@ -4,8 +4,16 @@ using XadrezRpg.Pieces;
 namespace XadrezRpg.Combat
 {
     [CreateAssetMenu(menuName = "Xadrez RPG/Balanceamento")]
-    public sealed class RpgBalance : ScriptableObject
+    public sealed class RpgBalance : ScriptableObject, IRpgRules
     {
+        [Header("Busca local por dificuldade")]
+        public BotProfile easy = BotProfile.Easy();
+        public BotProfile medium = BotProfile.Medium();
+        public BotProfile hard = BotProfile.Hard();
+        public BotProfile Profile(RpgDifficulty level) =>
+            level == RpgDifficulty.Hard ? hard : level == RpgDifficulty.Medium ? medium : easy;
+
+        [Header("Economia e peças")]
         [Min(0)] public int income = 1;
         [Min(1)] public int maxGold = 10;
         public int[] health = { 3, 7, 6, 5, 8, 15 };
@@ -58,6 +66,27 @@ namespace XadrezRpg.Combat
         [Min(0)] public float projectileHeight = 70f;
         [Min(1)] public float projectileSize = 22f;
         public float projectileRotation = 360f;
+        int IRpgRules.income => income;
+        int IRpgRules.maxGold => maxGold;
+        int IRpgRules.shieldCapacity => shieldCapacity;
+        int IRpgRules.lancerDamage => lancerDamage;
+        int IRpgRules.lancerRange => lancerRange;
+        int IRpgRules.reviveRange => reviveRange;
+        int IRpgRules.reviveHealth => reviveHealth;
+        int IRpgRules.reviveUses => reviveUses;
+        int IRpgRules.wallShield => wallShield;
+        int IRpgRules.returnHealth => returnHealth;
+        int IRpgRules.returnUses => returnUses;
+        int IRpgRules.petrifyRange => petrifyRange;
+        int IRpgRules.petrifyTurns => petrifyTurns;
+        int IRpgRules.petrifyUses => petrifyUses;
+        int IRpgRules.healAmount => healAmount;
+        int IRpgRules.healRange => healRange;
+        int IRpgRules.catapultRange => catapultRange;
+        int IRpgRules.catapultDamage => catapultDamage;
+        int IRpgRules.valkyrieBonusMoves => valkyrieBonusMoves;
+        int IRpgRules.valkyrieDamage => valkyrieDamage;
+
         public int Health(PieceType type) => health[(int)type];
         public int Damage(PieceType type) => damage[(int)type];
         public int Cost(PieceType type) => evolutionCost[(int)type];

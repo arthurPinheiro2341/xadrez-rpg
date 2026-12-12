@@ -292,6 +292,71 @@ namespace XadrezRpg.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BotDiscardsChangedBoardWhilePausedAndCancelsOnUnload()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[] { 0 });
+            var ctrl = hall.GetComponent<RpgController>();
+            var match = (RpgMatch)typeof(RpgController).GetField("match", flags).GetValue(ctrl);
+            var board = Object.FindAnyObjectByType<BoardView>();
+            board.TrySelect(new BoardCoordinate(4,1));
+            board.TrySelect(new BoardCoordinate(4,2));
+            var searchField = typeof(RpgController).GetField("search", flags);
+            float end = Time.realtimeSinceStartup + 6;
+            while (searchField.GetValue(ctrl) == null && Time.realtimeSinceStartup < end) yield return null;
+            var source = (System.Threading.CancellationTokenSource)searchField.GetValue(ctrl);
+            Assert.That(source, Is.Not.Null);
+            var navigate = typeof(HallMenu).GetMethod("SetPage",flags);
+            var page = navigate.GetParameters()[0].ParameterType;
+            navigate.Invoke(hall,new[]{System.Enum.Parse(page,"Pause")});
+            match.Coins[1] = 2; // same controller and turn, different search key
+            var expected = match.PositionKey();
+            try
+            {
+                yield return new WaitForSecondsRealtime(.8f);
+                Assert.That(ctrl.LastSearch, Is.Null);
+                Assert.That(match.PositionKey(), Is.EqualTo(expected));
+            }
+            finally { navigate.Invoke(hall,new[]{System.Enum.Parse(page,"Playing")}); }
+            end = Time.realtimeSinceStartup + 6;
+            while (ctrl.LastSearch == null && Time.realtimeSinceStartup < end) yield return null;
+            Assert.That(ctrl.LastSearch, Is.Not.Null);
+            Assert.That(ctrl.LastSearch.Key, Is.EqualTo(expected));
+            Assert.That(match.TurnNumber, Is.EqualTo(2));
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            Assert.That(Object.FindAnyObjectByType<RpgController>(), Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator UnloadingDuringSearchCancelsTheTicket()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch",flags).Invoke(hall,new object[]{0});
+            var ctrl = hall.GetComponent<RpgController>();
+            var match = (RpgMatch)typeof(RpgController).GetField("match",flags).GetValue(ctrl);
+            var board = Object.FindAnyObjectByType<BoardView>();
+            board.TrySelect(new BoardCoordinate(4,1));
+            board.TrySelect(new BoardCoordinate(4,2));
+            var field = typeof(RpgController).GetField("search",flags);
+            float end = Time.realtimeSinceStartup + 6;
+            while (field.GetValue(ctrl) == null && Time.realtimeSinceStartup < end) yield return null;
+            var token = ((System.Threading.CancellationTokenSource)field.GetValue(ctrl)).Token;
+            var key = match.PositionKey();
+            Time.timeScale = 0;
+            try { yield return SceneManager.LoadSceneAsync("Board"); }
+            finally { Time.timeScale = 1; }
+            Assert.That(token.IsCancellationRequested, Is.True);
+            Assert.That(match.PositionKey(), Is.EqualTo(key));
+        }
+
+        [UnityTest]
         public IEnumerator MenuStartsOneMatchAndFreezesBotUntilResume()
         {
             yield return SceneManager.LoadSceneAsync("Board");

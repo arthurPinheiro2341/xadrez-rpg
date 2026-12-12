@@ -12,6 +12,63 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 133ee54649ba1ea4386c668ecb5ffd87, type: 3}
   m_Name: RpgBalance
   m_EditorClassIdentifier: XadrezRpg.Runtime::XadrezRpg.Combat.RpgBalance
+  easy:
+    milliseconds: 320
+    nodes: 12000
+    depth: 2
+    extensions: 0
+    tolerance: 62
+    health: 20
+    damage: 19
+    shield: 13
+    king: 25
+    gold: 11
+    ability: 9
+    position: 2
+    mobility: 0
+    pressure: 0
+    coordination: 0
+    initiative: 0
+    assault: 0
+    exposure: 0
+  medium:
+    milliseconds: 720
+    nodes: 22000
+    depth: 3
+    extensions: 0
+    tolerance: 5
+    health: 25
+    damage: 32
+    shield: 19
+    king: 55
+    gold: 15
+    ability: 16
+    position: 3
+    mobility: 1
+    pressure: 9
+    coordination: 3
+    initiative: 6
+    assault: 0
+    exposure: 0
+  hard:
+    milliseconds: 2300
+    nodes: 105000
+    depth: 7
+    extensions: 2
+    tolerance: 0
+    health: 27
+    damage: 55
+    shield: 21
+    king: 91
+    gold: 23
+    ability: 23
+    position: 2
+    mobility: 2
+    pressure: 16
+    coordination: 6
+    initiative: 14
+    assault: 5
+    exposure: 15
   income: 1
   maxGold: 10
   necromancerCost: 3
