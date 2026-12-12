@@ -132,6 +132,12 @@ namespace XadrezRpg.Combat
                 int loss = impact.HealthBefore - impact.HealthAfter;
                 int absorbed = impact.ShieldBefore - impact.ShieldAfter;
                 float textHeight = shield != null ? 27 : 18;
+                if (loss < 0)
+                {
+                    var gain = ui.Label("Cura", Root, new Vector2(96, 19), ui.balance.healthColor);
+                    gain.text = $"+{-loss} vida";
+                    gain.rectTransform.anchoredPosition = new Vector2(0, textHeight);
+                }
                 if (loss > 0)
                 {
                     var label = ui.Label("Dano à vida", Root, new Vector2(96, 19), ui.balance.damageColor);

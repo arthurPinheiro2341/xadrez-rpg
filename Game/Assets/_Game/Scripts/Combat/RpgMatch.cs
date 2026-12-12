@@ -59,6 +59,8 @@ namespace XadrezRpg.Combat
         { From = from; To = to; Skill = skill; }
     }
 
+    public enum ResolutionEvent { Revived, Summoned, Returned, Petrified, Released, ExtraAction }
+
     public sealed class RpgMatch
     {
         public readonly Dictionary<BoardCoordinate, RpgUnit> Units = new Dictionary<BoardCoordinate, RpgUnit>();
@@ -73,6 +75,8 @@ namespace XadrezRpg.Combat
         private bool resolving;
         public bool IsResolving => resolving;
         private bool extraAction;
+        private readonly List<(ResolutionEvent kind, BoardCoordinate at)> events = new();
+        public IReadOnlyList<(ResolutionEvent kind, BoardCoordinate at)> Events => events;
         private readonly RpgBalance balance;
         private static readonly string[] NormalNames = { "Peão", "Torre", "Cavalo", "Bispo", "Rainha", "Rei" };
         private static readonly string[] StandardNames = { "Cavaleiro", "Muralha com Catapulta", "Cavalo de Troia", "Curandeiro", "Valkíria", "Rei" };
@@ -296,6 +300,7 @@ namespace XadrezRpg.Combat
             impacts = new List<RpgImpact>();
             if (!Actions(action.From).Any(a => a.To == action.To && a.Skill == action.Skill)) return false;
             resolving = true;
+            events.Clear();
             var unit = Units[action.From];
             int damage = ActionDamage(action);
             string side = Turn == PieceColor.Light ? "Claras" : "Escuras";
@@ -316,12 +321,14 @@ namespace XadrezRpg.Combat
                 grave.RemoveAt(grave.Count - 1);
                 Units.Add(action.To, new RpgUnit { Type = type, Color = Turn,
                     Health = Math.Min(balance.reviveHealth, balance.Health(type)) });
+                events.Add((ResolutionEvent.Revived, action.To));
                 unit.UsesLeft--;
                 LastAction = $"{side}: Necromante reviveu {BaseName(type)} em {action.To}.";
             }
             else if (action.Skill && unit.Evolution == RpgEvolution.Medusa)
             {
                 defender.PetrifiedTurns = balance.petrifyTurns;
+                if (defender.PetrifiedTurns > 0) events.Add((ResolutionEvent.Petrified, action.To));
                 unit.UsesLeft--;
                 LastAction = $"{side}: Medusa petrificou {UnitName(defender)} em {action.To}.";
             }
@@ -330,6 +337,9 @@ namespace XadrezRpg.Combat
                 var ally = Units[action.To];
                 int before = ally.Health;
                 ally.Health = Math.Min(balance.Health(ally.Type), ally.Health + balance.healAmount);
+                if (ally.Health > before)
+                    impacts.Add(new RpgImpact(action.To, before, ally.Health, balance.Health(ally.Type),
+                        ally.Shield, ally.Shield, ShieldLimit(ally)));
                 LastAction = $"{side}: Curandeiro em {action.From} curou {UnitName(ally)} em {action.To}: +{ally.Health - before} de vida ({ally.Health}).";
             }
             else
@@ -403,6 +413,7 @@ namespace XadrezRpg.Combat
                                 {
                                     Units[spawn] = new RpgUnit { Type = PieceType.Pawn, Color = dead.color, Health = balance.Health(PieceType.Pawn), Evolved = true };
                                     spawned = true;
+                                    events.Add((ResolutionEvent.Summoned, spawn));
                                     LastAction += $" Troia invocou Cavaleiro em {spawn}.";
                                 }
                     }
@@ -413,6 +424,7 @@ namespace XadrezRpg.Combat
             {
                 bonusMoves++;
                 bonusPiece = action.To;
+                events.Add((ResolutionEvent.ExtraAction, action.To));
                 LastAction += " Valkíria ganhou uma ação extra.";
             }
             return true;
@@ -436,6 +448,7 @@ namespace XadrezRpg.Combat
             knight.Health = Math.Min(balance.returnHealth, balance.Health(knight.Type));
             knight.PetrifiedTurns = 0;
             Units.Add(destination.Value, knight);
+            events.Add((ResolutionEvent.Returned, destination.Value));
             LastAction += $" Cavalo Esqueleto voltou em {destination.Value}.";
         }
 
@@ -444,8 +457,13 @@ namespace XadrezRpg.Combat
             if (!resolving) return;
             resolving = false;
             if (Winner.HasValue || extraAction) return;
-            foreach (var unit in Units.Values)
-                if (unit.Color == Turn && unit.PetrifiedTurns > 0) unit.PetrifiedTurns--;
+            foreach (var pair in Units)
+            {
+                var unit = pair.Value;
+                if (unit.Color != Turn || unit.PetrifiedTurns <= 0) continue;
+                unit.PetrifiedTurns--;
+                if (unit.PetrifiedTurns == 0) events.Add((ResolutionEvent.Released, pair.Key));
+            }
             Turn = Turn == PieceColor.Light ? PieceColor.Dark : PieceColor.Light;
             BeginTurn();
         }

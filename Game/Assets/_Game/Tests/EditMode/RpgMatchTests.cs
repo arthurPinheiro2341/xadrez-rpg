@@ -19,6 +19,43 @@ namespace XadrezRpg.Tests.EditMode
             var unit=new RpgUnit {Type=type,Color=color,Evolved=evolved,Health=config.Health(type)};
             match.Units[At(x,y)]=unit; return unit;
         }
+        [Test]
+        public void HealingReportsOnlyActualGainAndCannotRepeat()
+        {
+            Empty();
+            Add(3,3,PieceType.Bishop,PieceColor.Light,true);
+            var ally = Add(4,3,PieceType.Rook,PieceColor.Light);
+            ally.Health--;
+            var action = new RpgAction(At(3,3),At(4,3),true);
+            Assert.That(match.TryResolveImpact(action, out var hits), Is.True);
+            Assert.That(hits.Single().HealthAfter - hits.Single().HealthBefore, Is.EqualTo(1));
+            Assert.That(match.TryResolveImpact(action, out _), Is.False);
+            Assert.That(match.TurnNumber, Is.EqualTo(1));
+            match.CompleteResolution();
+            match.CompleteResolution();
+            Assert.That(match.TurnNumber, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SlashReportsOnlyRealTargetsAndChargesOnce()
+        {
+            Empty();
+            Add(3,3,PieceType.Pawn,PieceColor.Light);
+            Add(2,4,PieceType.Pawn,PieceColor.Dark);
+            Add(3,4,PieceType.Pawn,PieceColor.Light);
+            Add(4,4,PieceType.Pawn,PieceColor.Dark);
+            match.Coins[0] = 10;
+            var at = At(3,3);
+            Assert.That(match.Evolve(at), Is.True);
+            Assert.That(match.Evolve(at), Is.False);
+            Assert.That(match.Coins[0], Is.EqualTo(10-config.Cost(PieceType.Pawn)));
+            var action = new RpgAction(at,At(2,4),true);
+            Assert.That(match.TryResolveImpact(action, out var hits), Is.True);
+            CollectionAssert.AreEquivalent(new[]{At(2,4),At(4,4)}, hits.Select(i=>i.At));
+            Assert.That(match.TryResolveImpact(action, out _), Is.False);
+            Assert.That(match.Units[At(2,4)].Health, Is.EqualTo(2));
+        }
+
         [Test] public void IncomeOnlyOnTurnChange()
         {
             match.Actions(At(4,1)); match.AllActions(); Assert.That(match.Coins[0],Is.EqualTo(1));
@@ -110,12 +147,14 @@ namespace XadrezRpg.Tests.EditMode
             match.Execute(new RpgAction(At(3,3),At(3,5)));
             Assert.That(match.Units[At(3,5)].Color,Is.EqualTo(PieceColor.Light));
             Assert.That(match.Units[At(2,4)].Evolved,Is.True);
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Summoned, At(2,4))));
         }
         [Test] public void ValkyrieBonusIsRestrictedAndDoesNotCreditIncome()
         {
             Empty(); Add(3,3,PieceType.Queen,PieceColor.Light,true); Add(3,4,PieceType.Pawn,PieceColor.Light); Add(3,5,PieceType.Pawn,PieceColor.Dark);
             Assert.That(match.Execute(new RpgAction(At(3,3),At(3,5))),Is.True);
             Assert.That(match.Turn,Is.EqualTo(PieceColor.Light)); Assert.That(match.Coins[0],Is.EqualTo(1));
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.ExtraAction, At(3,5))));
             Assert.That(match.Actions(At(0,0)),Is.Empty);
             Assert.That(match.Execute(new RpgAction(At(3,5),At(4,5))),Is.True);
             Assert.That(match.Turn,Is.EqualTo(PieceColor.Dark));
@@ -349,6 +388,7 @@ namespace XadrezRpg.Tests.EditMode
             var first = new RpgAction(bishop, At(3,2), true);
             var second = new RpgAction(bishop, At(1,1), true);
             Assert.That(match.TryResolveImpact(first, out _), Is.True);
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Revived, first.To)));
             Assert.That(match.Execute(second), Is.False);
             match.CompleteResolution();
             Assert.That(match.Units[first.To].Type, Is.EqualTo(PieceType.Knight));
@@ -381,6 +421,7 @@ namespace XadrezRpg.Tests.EditMode
             var square = occupied ? At(1,1) : home;
             Assert.That(match.Units[target].Color, Is.EqualTo(PieceColor.Dark));
             Assert.That(match.Units[square], Is.SameAs(knight));
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Returned, square)));
             Assert.That(knight.Health, Is.EqualTo(2));
             Assert.That(knight.UsesLeft, Is.Zero);
             Assert.That(match.ReviveTarget, Is.Null);
@@ -423,6 +464,7 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.Units.Values.Contains(knight), Is.False);
             Assert.That(match.Units[At(0,7)].Color, Is.EqualTo(PieceColor.Dark));
             Assert.That(match.Units.Count, Is.EqualTo(6));
+            Assert.That(match.Events, Is.Empty);
             Assert.That(match.ReviveTarget, Is.EqualTo(PieceType.Knight));
         }
 
@@ -442,6 +484,7 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.Execute(new RpgAction(queen, At(7,7), true)), Is.False);
             Assert.That(match.Execute(new RpgAction(queen, At(2,5), true)), Is.False);
             Assert.That(match.Execute(new RpgAction(queen, enemy, true)), Is.True);
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Petrified, enemy)));
             Assert.That(match.Units[queen], Is.SameAs(medusa));
             Assert.That(victim.Health, Is.EqualTo(config.Health(PieceType.Rook)));
             match.Coins[1] = 10;
@@ -450,6 +493,7 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.Actions(enemy), Is.Empty);
             Assert.That(match.Execute(new RpgAction(At(7,7),At(6,7))), Is.True);
             Assert.That(victim.PetrifiedTurns, Is.Zero);
+            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Released, enemy)));
             Assert.That(match.Actions(queen).Any(a => a.Skill), Is.False);
             Assert.That(match.Execute(new RpgAction(At(0,0),At(0,1))), Is.True);
             Assert.That(match.Actions(enemy), Is.Not.Empty);

@@ -67,6 +67,42 @@ namespace XadrezRpg.Tests.PlayMode
             var balance = (RpgBalance)typeof(RpgController).GetField("balance", flags).GetValue(controller);
             Assert.That(match.Coins[0], Is.EqualTo(10 - balance.lancerCost));
             Assert.That(match.Purchased, Is.True);
+            var vfx = GameObject.Find("Evolucao_Universal").GetComponent<Image>();
+            Assert.That(vfx.raycastTarget, Is.False);
+            navigate.Invoke(hall, new[] { System.Enum.Parse(page, "Pause") });
+            var frozen = vfx.sprite;
+            try
+            {
+                yield return new WaitForSecondsRealtime(.6f);
+                Assert.That(vfx.sprite, Is.SameAs(frozen));
+                Assert.That(match.TurnNumber, Is.EqualTo(1));
+            }
+            finally { navigate.Invoke(hall, new[] { System.Enum.Parse(page, "Playing") }); }
+            board.TrySelect(new BoardCoordinate(0,2));
+            yield return new WaitForSeconds(1.1f);
+            Assert.That(match.Units.ContainsKey(pawn), Is.True);
+            Assert.That(match.Coins[0], Is.EqualTo(10 - balance.lancerCost));
+            Assert.That(vfx.gameObject.activeSelf, Is.False);
+        }
+
+        [Test]
+        public void CanvasClipsAreBoundToTheExpectedFrames()
+        {
+            var settings = Resources.Load<BoardVfxSettings>("BoardVfxSettings");
+            foreach (BoardEffect id in System.Enum.GetValues(typeof(BoardEffect)))
+            {
+                var entry = settings.Find(id);
+                Assert.That(entry, Is.Not.Null, id.ToString());
+                Assert.That(entry.frames.Length, Is.EqualTo(16));
+                Assert.That(entry.Duration, Is.GreaterThan(0));
+                for (int i = 0; i < 16; i++)
+                {
+                    var sprite = entry.FrameAt((i + .25f) / (entry.clip.frameRate * entry.speed));
+                    Assert.That(sprite, Is.Not.Null, id.ToString());
+                    Assert.That(sprite.name, Is.EqualTo($"{id}_{i+1:00}"));
+                    Assert.That(sprite.rect, Is.EqualTo(new Rect(i%4*256, (3-i/4)*256, 256, 256)));
+                }
+            }
         }
 
         [UnityTest]
@@ -106,11 +142,17 @@ namespace XadrezRpg.Tests.PlayMode
                 Assert.That(face.name, Is.EqualTo("Carta_" + id + suffix));
                 Assert.That(face.width * 3, Is.EqualTo(face.height * 2));
                 typeof(RpgController).GetMethod("PickCard", flags).Invoke(controller, new object[] { purchase, Vector2.zero });
+                board.TryGetTile(at, out var tile);
+                var original = tile.GetComponentInChildren<PieceView>().Sprite;
                 typeof(RpgController).GetMethod("FinishCard", flags).Invoke(controller, new object[] { at });
-                yield return null;
+                Assert.That(tile.GetComponentInChildren<PieceView>().Sprite, Is.SameAs(original));
+                var busy = typeof(RpgController).GetField("busy", flags);
+                Assert.That((bool)busy.GetValue(controller), Is.True);
+                float timeout = Time.realtimeSinceStartup + 4;
+                while ((bool)busy.GetValue(controller) && Time.realtimeSinceStartup < timeout) yield return null;
+                Assert.That((bool)busy.GetValue(controller), Is.False);
                 Assert.That(match.Coins[(int)side], Is.EqualTo(10 - balance.Cost(type, option)));
                 Assert.That(match.Units[at].Evolution, Is.EqualTo(option));
-                board.TryGetTile(at, out var tile);
                 var piece = tile.GetComponentInChildren<PieceView>();
                 string prefix = side == PieceColor.Light ? "Brancas_" : "Pretas_";
                 Assert.That(piece.Sprite.texture.name, Is.EqualTo(prefix + id.Replace("Muralha_com_Catapulta", "Muralha_Catapulta")));
@@ -133,6 +175,43 @@ namespace XadrezRpg.Tests.PlayMode
             Assert.That(board.TrySelect(new BoardCoordinate(4, 3)), Is.True);
         }
     
+        [UnityTest]
+        public IEnumerator BotBuysOnceAndWaitsForRevealBeforeActing()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[]{0});
+            var ctrl = hall.GetComponent<RpgController>();
+            var match = (RpgMatch)typeof(RpgController).GetField("match",flags).GetValue(ctrl);
+            match.Coins[1] = 9;
+            var board = Object.FindAnyObjectByType<BoardView>();
+            board.TrySelect(new BoardCoordinate(4,1));
+            board.TrySelect(new BoardCoordinate(4,2));
+            float timeout = Time.realtimeSinceStartup + 6;
+            while (!match.Purchased && Time.realtimeSinceStartup < timeout) yield return null;
+            Assert.That(match.Purchased, Is.True);
+            var unit = match.Units.Single(p => p.Value.Evolved);
+            var balance = Resources.Load<RpgBalance>("RpgBalance");
+            int remaining = 10 - balance.Cost(unit.Value.Type, unit.Value.Evolution);
+            Assert.That(match.Coins[1], Is.EqualTo(remaining));
+            board.TryGetTile(unit.Key, out var tile);
+            var before = tile.GetComponentInChildren<PieceView>().Sprite;
+            var glow = GameObject.Find("Evolucao_Universal").GetComponent<Image>();
+            Assert.That(glow.sprite, Is.Not.Null);
+            yield return new WaitForSeconds(.55f);
+            Assert.That(tile.GetComponentInChildren<PieceView>().Sprite, Is.Not.SameAs(before));
+            Assert.That(match.IsResolving, Is.False);
+            Assert.That(match.Turn, Is.EqualTo(PieceColor.Dark));
+            Assert.That(match.Coins[1], Is.EqualTo(remaining));
+            // Scene unload during the reveal must cancel the pending bot action.
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            Assert.That(glow == null, Is.True);
+            Assert.That(Object.FindAnyObjectByType<RpgController>(), Is.Null);
+        }
+
         [UnityTest]
         public IEnumerator MenuStartsOneMatchAndFreezesBotUntilResume()
         {

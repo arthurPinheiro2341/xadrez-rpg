@@ -103,6 +103,33 @@ namespace XadrezRpg.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PauseDuringFlightDoesNotRepeatImpactOrFinishEarly()
+        {
+            var from = At(2,2);
+            var to = At(2,4);
+            SetUnit(from, PieceType.Rook, PieceColor.Light);
+            var victim = SetUnit(to, PieceType.Rook, PieceColor.Dark);
+            Render();
+            Resolve(new RpgAction(from,to));
+            yield return null;
+            Time.timeScale = 0;
+            try
+            {
+                var frozen = Views[from].transform.position;
+                yield return new WaitForSecondsRealtime(.4f);
+                Assert.That(Views[from].transform.position, Is.EqualTo(frozen));
+                Assert.That(victim.Health, Is.EqualTo(7));
+                Assert.That(match.TurnNumber, Is.EqualTo(1));
+            }
+            finally { Time.timeScale = 1; }
+            yield return Until(() => match.IsResolving);
+            Assert.That(victim.Health, Is.EqualTo(3));
+            Assert.That(match.TryResolveImpact(new RpgAction(from,to), out _), Is.False);
+            yield return Until(() => match.Turn == PieceColor.Dark);
+            Assert.That(victim.Health, Is.EqualTo(3));
+        }
+
+        [UnityTest]
         public IEnumerator CatapultHitsAfterStoneFlightAndFinishesTurnAfterHealthBar()
         {
             var from = At(3, 2);

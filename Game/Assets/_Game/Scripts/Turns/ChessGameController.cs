@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using XadrezRpg.Board;
+using XadrezRpg.Combat;
 using XadrezRpg.Pieces;
 
 namespace XadrezRpg.Turns
@@ -69,6 +70,9 @@ namespace XadrezRpg.Turns
             menu.Open(boardView.GetComponentInParent<Canvas>(), (RectTransform)boardView.transform.parent, BeginMatch);
         }
 
+        private BoardVfx classicEffects;
+        private void LateUpdate() => classicEffects?.Tick();
+
         private void BeginMatch(int mode)
         {
             RequestedMode = mode;
@@ -81,6 +85,7 @@ namespace XadrezRpg.Turns
                 return;
             }
             game = new ChessGame();
+            classicEffects = new BoardVfx(boardView, boardView.transform.parent);
             RectTransform promotionRect = (RectTransform)promotionPanel.transform;
             promotionRect.anchorMin = promotionRect.anchorMax = new Vector2(0.5f, 0.5f);
             promotionRect.anchoredPosition = Vector2.zero;
@@ -98,6 +103,7 @@ namespace XadrezRpg.Turns
 
         private void OnDestroy()
         {
+            classicEffects?.Dispose();
             if (boardView != null)
             {
                 boardView.SelectionChanged -= OnBoardSelectionChanged;
@@ -106,6 +112,7 @@ namespace XadrezRpg.Turns
 
         private void OnBoardSelectionChanged(BoardCoordinate coordinate)
         {
+            if (!menu.Playing) return;
             if (pendingPromotionFrom.HasValue || game.Status != ChessGameStatus.Active)
             {
                 RestoreMoveHints();
@@ -226,6 +233,9 @@ namespace XadrezRpg.Turns
             MoveView(movingView, to, game.GetPiece(to).Type);
             pieceViews[to] = movingView;
             menu.Sound(executedMove.IsCapture ? menu.Art.attack : menu.Art.landing);
+            if (executedMove.IsCapture)
+                classicEffects.Play(BoardEffect.Impacto_Fisico, capturedCoordinate, atImpact: true);
+            classicEffects.Play(BoardEffect.Pouso_Poeira, to, atImpact: true);
             if (game.Status == ChessGameStatus.Checkmate) menu.Sound(menu.Art.victory);
 
             if (executedMove.IsCastle)

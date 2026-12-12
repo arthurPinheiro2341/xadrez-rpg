@@ -71,8 +71,7 @@ namespace XadrezRpg.Combat
             }
             skill = false;
             Record(purchase.At + " · " + RpgMatch.UnitName(match.Units[purchase.At]));
-            hall?.Sound(hall.Art.evolution);
-            Render();
+            StartCoroutine(RevealEvolution(purchase.At));
         }
 
         private static void Fill(Rect rect, Color color)
@@ -144,7 +143,7 @@ namespace XadrezRpg.Combat
 
             var hovered = HoveredUnit(pointer);
             if (hovered == null && inspected.HasValue) match.Units.TryGetValue(inspected.Value, out hovered);
-            if (hovered != null && !dragging && !pending.HasValue)
+            if (!busy && hovered != null && !dragging && !pending.HasValue)
             {
                 Frame(new Rect(20, height * 0.34f, 288, 215), Pine, Gold);
                 Label(new Rect(31, height * 0.34f + 9, 266, 197), PieceDetails(hovered), 17, Paper);
