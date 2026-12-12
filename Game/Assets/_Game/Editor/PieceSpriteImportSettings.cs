@@ -8,12 +8,16 @@ namespace XadrezRpg.Editor
     {
         private void OnPreprocessTexture()
         {
-            if (!PieceSpriteImportSettings.IsPiecePng(assetPath))
+            if (!PieceSpriteImportSettings.IsPiecePng(assetPath)
+                && assetPath != BoardSceneCreator.ArtworkPath
+                && assetPath != "Assets/_Game/Sprites/Projectiles/Pedra_Catapulta.png")
             {
                 return;
             }
 
-            PieceSpriteImportSettings.Apply((TextureImporter)assetImporter);
+            var importer = (TextureImporter)assetImporter;
+            PieceSpriteImportSettings.Apply(importer);
+            if (assetPath == BoardSceneCreator.ArtworkPath) importer.filterMode = FilterMode.Point;
         }
     }
 

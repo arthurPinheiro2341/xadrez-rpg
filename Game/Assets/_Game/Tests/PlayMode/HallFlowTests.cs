@@ -1,0 +1,175 @@
+using System.Collections;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using XadrezRpg.Board;
+using XadrezRpg.Combat;
+using XadrezRpg.Pieces;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace XadrezRpg.Tests.PlayMode
+{
+    public sealed class HallFlowTests
+    {
+        [UnityTearDown]
+        public IEnumerator CloseBoard()
+        {
+            var board = SceneManager.GetSceneByName("Board");
+            if (!board.isLoaded) yield break;
+            SceneManager.SetActiveScene(SceneManager.CreateScene("Após teste do salão"));
+            yield return SceneManager.UnloadSceneAsync(board);
+        }
+
+        [UnityTest]
+        public IEnumerator LocalHandCancelsAndChargesOnlyTheSelectedPawn()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[] { 1 });
+            yield return null;
+            var controller = hall.GetComponent<RpgController>();
+            var match = (RpgMatch)typeof(RpgController).GetField("match", flags).GetValue(controller);
+            var board = Object.FindAnyObjectByType<BoardView>();
+            var pawn = new BoardCoordinate(0, 1);
+            var other = new BoardCoordinate(1, 1);
+            board.TrySelect(pawn);
+            var purchase = new RpgPurchase(pawn, RpgEvolution.Lancer);
+            void Pick() => typeof(RpgController).GetMethod("PickCard", flags).Invoke(controller, new object[] { purchase, Vector2.zero });
+            void Drop(BoardCoordinate? at) => typeof(RpgController).GetMethod("FinishCard", flags).Invoke(controller, new object[] { at });
+            match.Coins[0] = 0;
+            Pick();
+            Drop(pawn);
+            Assert.That(match.Units[pawn].Evolved, Is.False);
+            match.Coins[0] = 10;
+            Pick();
+            Drop(null);
+            Pick();
+            Drop(other);
+            Pick();
+            var navigate = typeof(HallMenu).GetMethod("SetPage", flags);
+            var page = navigate.GetParameters()[0].ParameterType;
+            navigate.Invoke(hall, new[] { System.Enum.Parse(page, "Pause") });
+            navigate.Invoke(hall, new[] { System.Enum.Parse(page, "Playing") });
+            Drop(pawn);
+            Assert.That(match.Coins[0], Is.EqualTo(10));
+            Assert.That(match.Units[other].Evolved, Is.False);
+            Pick();
+            typeof(RpgController).GetField("pressing", flags).SetValue(controller, false);
+            board.TrySelect(pawn);
+            Drop(pawn);
+            Assert.That(match.Units[pawn].Evolution, Is.EqualTo(RpgEvolution.Lancer));
+            var balance = (RpgBalance)typeof(RpgController).GetField("balance", flags).GetValue(controller);
+            Assert.That(match.Coins[0], Is.EqualTo(10 - balance.lancerCost));
+            Assert.That(match.Purchased, Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator EveryCardBindsItsOwnPieceAndColor()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[] { 1 });
+            var controller = hall.GetComponent<RpgController>();
+            var board = Object.FindAnyObjectByType<BoardView>();
+            var balance = (RpgBalance)typeof(RpgController).GetField("balance", flags).GetValue(controller);
+            var faces = (Dictionary<(PieceColor, PieceType, RpgEvolution), Texture2D>)
+                typeof(RpgController).GetField("cardFaces", flags).GetValue(controller);
+            Assert.That(faces.Count, Is.EqualTo(22));
+            Assert.That(RpgMatch.EvolutionOptions(PieceType.King), Is.Empty);
+            var names = new HashSet<string>();
+            foreach (var entry in faces)
+            {
+                var (side, type, option) = entry.Key;
+                var match = new RpgMatch(balance);
+                if (side == PieceColor.Dark)
+                    Assert.That(match.Execute(new RpgAction(new BoardCoordinate(0,1), new BoardCoordinate(0,2))), Is.True);
+                match.Coins[(int)side] = 10;
+                var at = match.Units.First(pair => pair.Value.Type == type && pair.Value.Color == side).Key;
+                typeof(RpgController).GetField("match", flags).SetValue(controller, match);
+                typeof(RpgController).GetMethod("Render", flags).Invoke(controller, null);
+                board.TrySelect(at);
+                yield return null;
+                var purchase = new RpgPurchase(at, option);
+                var face = entry.Value;
+                Assert.That(face, Is.Not.Null);
+                Assert.That(names.Add(face.name), Is.True);
+                string suffix = side == PieceColor.Light ? "_Clara" : "_Escura";
+                string id = RpgMatch.EvolutionName(type, option).Replace(" ", "_").Replace("í", "i");
+                Assert.That(face.name, Is.EqualTo("Carta_" + id + suffix));
+                Assert.That(face.width * 3, Is.EqualTo(face.height * 2));
+                typeof(RpgController).GetMethod("PickCard", flags).Invoke(controller, new object[] { purchase, Vector2.zero });
+                typeof(RpgController).GetMethod("FinishCard", flags).Invoke(controller, new object[] { at });
+                yield return null;
+                Assert.That(match.Coins[(int)side], Is.EqualTo(10 - balance.Cost(type, option)));
+                Assert.That(match.Units[at].Evolution, Is.EqualTo(option));
+                board.TryGetTile(at, out var tile);
+                var piece = tile.GetComponentInChildren<PieceView>();
+                string prefix = side == PieceColor.Light ? "Brancas_" : "Pretas_";
+                Assert.That(piece.Sprite.texture.name, Is.EqualTo(prefix + id.Replace("Muralha_com_Catapulta", "Muralha_Catapulta")));
+                Assert.That(((RectTransform)piece.transform).anchoredPosition.x, Is.Zero);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ClassicModeHasNoRpgHand()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            typeof(HallMenu).GetMethod("StartMatch", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(hall, new object[] { 2 });
+            yield return null;
+            Assert.That(hall.GetComponent<RpgController>(), Is.Null);
+            var board = Object.FindAnyObjectByType<BoardView>();
+            Assert.That(board.TrySelect(new BoardCoordinate(4, 1)), Is.True);
+            Assert.That(board.TrySelect(new BoardCoordinate(4, 3)), Is.True);
+        }
+    
+        [UnityTest]
+        public IEnumerator MenuStartsOneMatchAndFreezesBotUntilResume()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return null;
+            var hall = Object.FindAnyObjectByType<HallMenu>();
+            Assert.That(hall, Is.Not.Null);
+            Assert.That(hall.Playing, Is.False);
+            Assert.That(Object.FindAnyObjectByType<RpgController>(), Is.Null);
+            Assert.That(hall.Art.hall && hall.Art.menuMusic && hall.Art.matchMusic, Is.True);
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            typeof(HallMenu).GetMethod("StartMatch", flags).Invoke(hall, new object[]{0});
+            var controller = hall.GetComponent<RpgController>();
+            var match = (RpgMatch)typeof(RpgController).GetField("match",flags).GetValue(controller);
+            var board = Object.FindAnyObjectByType<BoardView>();
+            Assert.That(board.TileCount, Is.EqualTo(64));
+            board.TrySelect(new BoardCoordinate(4,1));
+            board.TrySelect(new BoardCoordinate(4,2));
+            float deadline = Time.realtimeSinceStartup + 6;
+            while (match.Turn == XadrezRpg.Pieces.PieceColor.Light && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(match.Turn, Is.EqualTo(XadrezRpg.Pieces.PieceColor.Dark));
+            var navigate = typeof(HallMenu).GetMethod("SetPage",flags);
+            var page = navigate.GetParameters()[0].ParameterType;
+            navigate.Invoke(hall,new[]{System.Enum.Parse(page,"Pause")});
+            try
+            {
+                Assert.That(board.GetComponentInParent<GraphicRaycaster>().enabled, Is.False);
+                yield return new WaitForSecondsRealtime(1);
+                Assert.That(match.Turn, Is.EqualTo(XadrezRpg.Pieces.PieceColor.Dark));
+            }
+            finally { navigate.Invoke(hall,new[]{System.Enum.Parse(page,"Playing")}); }
+            deadline = Time.realtimeSinceStartup + 8;
+            while (match.Turn == XadrezRpg.Pieces.PieceColor.Dark && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.That(match.Turn, Is.EqualTo(XadrezRpg.Pieces.PieceColor.Light));
+            Assert.That(hall.GetComponents<AudioSource>().Length, Is.EqualTo(3));
+        }
+    }
+}

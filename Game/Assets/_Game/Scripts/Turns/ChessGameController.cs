@@ -11,6 +11,7 @@ namespace XadrezRpg.Turns
     public sealed class ChessGameController : MonoBehaviour
     {
         public static int RequestedMode;
+        private XadrezRpg.Combat.HallMenu menu;
         [SerializeField] private XadrezRpg.Combat.RpgBalance rpgBalance;
         [SerializeField] private BoardView boardView;
         [SerializeField] private Text statusText;
@@ -21,7 +22,7 @@ namespace XadrezRpg.Turns
         [SerializeField] private Button knightPromotionButton;
         [SerializeField] private Button restartButton;
 
-        private readonly ChessGame game = new ChessGame();
+        private ChessGame game;
         private readonly Dictionary<BoardCoordinate, PieceView> pieceViews = new Dictionary<BoardCoordinate, PieceView>();
         private readonly Dictionary<(PieceColor Color, PieceType Type), Sprite> sprites =
             new Dictionary<(PieceColor Color, PieceType Type), Sprite>();
@@ -55,7 +56,23 @@ namespace XadrezRpg.Turns
 
         private void Start()
         {
-            if (RequestedMode != 2)
+            RectTransform statusRect = statusText.rectTransform;
+            statusRect.anchorMin = statusRect.anchorMax = new Vector2(0.5f, 0);
+            statusRect.anchoredPosition = new Vector2(0, 42);
+            var title = boardView.GetComponentInParent<Canvas>().transform.Find("Title") as RectTransform;
+            if (title)
+            {
+                title.anchorMin = title.anchorMax = new Vector2(0.5f, 1);
+                title.anchoredPosition = new Vector2(0, -50);
+            }
+            menu = gameObject.AddComponent<XadrezRpg.Combat.HallMenu>();
+            menu.Open(boardView.GetComponentInParent<Canvas>(), (RectTransform)boardView.transform.parent, BeginMatch);
+        }
+
+        private void BeginMatch(int mode)
+        {
+            RequestedMode = mode;
+            if (mode != 2)
             {
                 promotionPanel.SetActive(false);
                 restartButton.gameObject.SetActive(false);
@@ -63,25 +80,20 @@ namespace XadrezRpg.Turns
                 rpg.Initialize(boardView, statusText, rpgBalance, RequestedMode == 0);
                 return;
             }
+            game = new ChessGame();
+            RectTransform promotionRect = (RectTransform)promotionPanel.transform;
+            promotionRect.anchorMin = promotionRect.anchorMax = new Vector2(0.5f, 0.5f);
+            promotionRect.anchoredPosition = Vector2.zero;
             CacheInitialPieceViews();
             boardView.SelectionChanged += OnBoardSelectionChanged;
             queenPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Queen));
             rookPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Rook));
             bishopPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Bishop));
             knightPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Knight));
-            restartButton.onClick.AddListener(RestartGame);
+            restartButton.gameObject.SetActive(false);
             promotionPanel.SetActive(false);
             ClearSelection();
             UpdateStatus();
-        }
-
-        private void OnGUI()
-        {
-            if (RequestedMode == 2 && GUI.Button(new Rect(10, 10, 185, 32), "Jogar RPG contra bot"))
-            {
-                RequestedMode = 0;
-                UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
-            }
         }
 
         private void OnDestroy()
@@ -151,6 +163,7 @@ namespace XadrezRpg.Turns
 
         private void SelectPiece(BoardCoordinate coordinate)
         {
+            menu.Sound(menu.Art.selection);
             selectedCoordinate = coordinate;
             selectedMoves = game.GetLegalMovesFrom(coordinate);
             RestoreMoveHints();
@@ -212,6 +225,8 @@ namespace XadrezRpg.Turns
             pieceViews.Remove(from);
             MoveView(movingView, to, game.GetPiece(to).Type);
             pieceViews[to] = movingView;
+            menu.Sound(executedMove.IsCapture ? menu.Art.attack : menu.Art.landing);
+            if (game.Status == ChessGameStatus.Checkmate) menu.Sound(menu.Art.victory);
 
             if (executedMove.IsCastle)
             {

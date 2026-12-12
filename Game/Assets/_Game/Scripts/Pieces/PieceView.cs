@@ -21,6 +21,12 @@ namespace XadrezRpg.Pieces
         public BoardCoordinate Coordinate => coordinate;
         public Sprite Sprite => artwork != null ? artwork.sprite : null;
 
+        public static Vector3 LandingPoint(BoardTileView tile)
+        {
+            var rect = (RectTransform)tile.transform;
+            return rect.TransformPoint(new Vector3(rect.rect.center.x, rect.rect.yMin + rect.rect.height * BaseOffset));
+        }
+
         public static PieceView Create(
             BoardTileView tile,
             PieceType pieceType,
@@ -67,6 +73,7 @@ namespace XadrezRpg.Pieces
 
             RectTransform tileRect = (RectTransform)tile.transform;
             RectTransform pieceRect = (RectTransform)transform;
+            pieceRect.localScale = Vector3.one;
             float spriteHeight = artwork.sprite != null ? artwork.sprite.rect.height : MaximumSourceHeight;
             float spriteWidth = artwork.sprite != null ? artwork.sprite.rect.width : spriteHeight;
             float displayHeight = tileRect.rect.height * MaximumTileHeight * spriteHeight / MaximumSourceHeight;

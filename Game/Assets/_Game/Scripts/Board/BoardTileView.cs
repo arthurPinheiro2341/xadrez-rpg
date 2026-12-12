@@ -57,7 +57,7 @@ namespace XadrezRpg.Board
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            board?.SelectTile(this);
+            if (eventData.button == PointerEventData.InputButton.Left) board?.SelectTile(this);
         }
 
         public void SetSelected(bool selected)

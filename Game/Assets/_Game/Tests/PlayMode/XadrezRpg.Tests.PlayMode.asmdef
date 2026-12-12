@@ -1,0 +1,6 @@
+{
+  "name": "XadrezRpg.Tests.PlayMode",
+  "rootNamespace": "XadrezRpg.Tests.PlayMode",
+  "references": ["XadrezRpg.Runtime", "Unity.ugui"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

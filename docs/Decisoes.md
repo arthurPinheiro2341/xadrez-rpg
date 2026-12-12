@@ -17,7 +17,7 @@
 | D11 | Tabuleiro 8×8 e seis tipos comuns | Proposta | Configuração inicial sugerida |
 | D12 | Vitória pela morte do Rei | Proposta | Simplifica regras e combina com combate por vida |
 | D13 | Dois jogadores locais | Proposta | Evitar custo de rede e IA; resolver Ninja |
-| D14 | +2 moedas e uma ação por turno | Proposta | Valores para primeiro teste |
+| D14 | 1 ouro por turno próprio, com saldo máximo de 10 | Implementada | Mesma regra para jogadores e bot |
 | D15 | Comprar no máximo uma evolução antes da ação | Proposta | Limita complexidade inicial |
 | D16 | Vida, dano e custos numéricos | Proposta | Sem playtest ou balanceamento |
 | D17 | Tremida, texto de dano e sombra | Proposta | Feedback opcional de baixo custo |

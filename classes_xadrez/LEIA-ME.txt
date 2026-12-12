@@ -1,0 +1,5 @@
+Classes evoluídas do Xadrez RPG
+
+Cada forma está em PNG e Aseprite, para as peças claras e escuras. Os pares usam a mesma forma, com diferença de paleta. O Rei permanece com a arte padrão, pois não recebe classe.
+
+Ordem: Peão -> Cavaleiro; Bispo -> Curandeiro; Torre -> Muralha com Catapulta; Cavalo -> Cavalo de Troia; Rainha -> Valkíria.

@@ -814,7 +814,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 52b91d6e87401fa408aebf71630cbcdf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: XadrezRpg.Runtime::XadrezRpg.Turns.ChessGameController
-  rpgBalance: {fileID: 0}
+  rpgBalance: {fileID: 11400000, guid: 56f8dc815c8799049840479f1c15cac9, type: 2}
   boardView: {fileID: 1043039662}
   statusText: {fileID: 1832087555}
   promotionPanel: {fileID: 1820021541}
@@ -5222,7 +5222,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: XadrezRpg.Runtime::XadrezRpg.Board.BoardView
   tileSize: {x: 88, y: 88}
   spacing: {x: 2, y: 2}
-  artworkSprite: {fileID: 3967288531776243760, guid: a47cd6cdce9a9d94987b699562fb060d, type: 3}
+  artworkSprite: {fileID: 21300000, guid: 72a3066968994d7e9d9b44b525db99c6, type: 3}
   showCoordinateLabels: 0
   artworkPixelSize: {x: 1254, y: 1254}
   artworkDisplaySize: 718
@@ -9163,7 +9163,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 3967288531776243760, guid: a47cd6cdce9a9d94987b699562fb060d, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 72a3066968994d7e9d9b44b525db99c6, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1

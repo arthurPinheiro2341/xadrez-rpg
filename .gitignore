@@ -32,5 +32,6 @@ Thumbs.db
 !.env.example
 
 # Testes locais e pacotes exportados
+/tmp/
 TestResults/
 *.unitypackage

@@ -1,0 +1,50 @@
+[
+  {
+    "file": "Music/Salao_Alegre_Loop.wav",
+    "seconds": 87.273,
+    "channels": 2,
+    "peak": 0.72
+  },
+  {
+    "file": "SFX/Peca_Movimento_01.wav",
+    "seconds": 0.28,
+    "channels": 1,
+    "peak": 0.4363
+  },
+  {
+    "file": "SFX/Ataque_Impacto_01.wav",
+    "seconds": 0.575,
+    "channels": 1,
+    "peak": 0.78
+  },
+  {
+    "file": "SFX/Peca_Movimento_02.wav",
+    "seconds": 0.28,
+    "channels": 1,
+    "peak": 0.4042
+  },
+  {
+    "file": "SFX/Ataque_Impacto_02.wav",
+    "seconds": 0.575,
+    "channels": 1,
+    "peak": 0.78
+  },
+  {
+    "file": "SFX/Peca_Movimento_03.wav",
+    "seconds": 0.28,
+    "channels": 1,
+    "peak": 0.4111
+  },
+  {
+    "file": "SFX/Ataque_Impacto_03.wav",
+    "seconds": 0.575,
+    "channels": 1,
+    "peak": 0.78
+  },
+  {
+    "file": "Music/Partida_Aventura_Loop.wav",
+    "seconds": 68.571,
+    "channels": 2,
+    "peak": 0.78
+  }
+]

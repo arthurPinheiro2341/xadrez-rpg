@@ -49,11 +49,15 @@ O primeiro marco é uma partida curta com peças comuns; o segundo é provar eco
 | Variante | Conceito | Estado |
 |---|---|---|
 | Peão Ninja | Invisível para o adversário; reaparece ao atacar | Previsto; regras pendentes |
-| Cavalo de Troia | Movimento de Cavalo; gera dois peões ao morrer | Previsto; casas de nascimento pendentes |
+| Cavalo de Troia | Movimento de Cavalo; invoca um Peão Cavaleiro em casa vizinha livre ao morrer | Implementado |
 | Cavalo Fantasma / morto-vivo | Direção de arte discutida anteriormente | Fora do escopo inicial; habilidade não definida |
-| Peão Escudeiro | Mais resistência como exemplo de alternativa | Ideia futura |
+| Peão Escudeiro | Defesa Inabalável absorve dano próprio. A peça volta a ser Peão quando o escudo quebra. | Implementado no protótipo |
+| Peão Lanceiro | Estocada frontal até duas casas, bloqueada pela primeira peça. | Implementado no protótipo |
 | Torre de Cerco | Mais dano com limitação de movimento | Ideia futura |
-| Bispo Necromante | Relação com peças derrotadas | Ideia futura |
+| Bispo Necromante | Ressuscita o último aliado caído sem classe | Implementado |
+| Torre Muralha | Recebe escudo e conserva a classe após a quebra | Implementado |
+| Cavalo Esqueleto | Retorna uma vez à casa de evolução ou a uma vizinha livre | Implementado |
+| Rainha Medusa | Petrifica uma peça inimiga por um turno dela, exceto o Rei | Implementado |
 
 O Cavalo comum já salta sobre peças no xadrez. Uma habilidade de “atravessar peças” sozinha não o diferencia; o Fantasma precisa de outro efeito caso seja desenvolvido.
 

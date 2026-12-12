@@ -16,7 +16,7 @@ namespace XadrezRpg.Editor
     public static class BoardSceneCreator
     {
         public const string ScenePath = "Assets/_Game/Scenes/Board.unity";
-        public const string ArtworkPath = "Assets/_Game/Sprites/Board/tabuleiro_medieval.aseprite";
+        public const string ArtworkPath = "Assets/_Game/Sprites/Board/tabuleiro_medieval.png";
 
         private const float ArtworkPixelSize = 1254f;
         private const float ArtworkDisplaySize = 718f;

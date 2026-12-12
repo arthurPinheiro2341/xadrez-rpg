@@ -12,7 +12,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 133ee54649ba1ea4386c668ecb5ffd87, type: 3}
   m_Name: RpgBalance
   m_EditorClassIdentifier: XadrezRpg.Runtime::XadrezRpg.Combat.RpgBalance
-  income: 2
+  income: 1
+  maxGold: 10
+  necromancerCost: 3
+  reviveRange: 2
+  reviveHealth: 1
+  reviveUses: 2
+  wallCost: 3
+  wallShield: 4
+  skeletonCost: 4
+  returnHealth: 2
+  returnUses: 1
+  medusaCost: 5
+  petrifyRange: 2
+  petrifyTurns: 1
+  petrifyUses: 1
   health: 03000000070000000600000005000000080000000f000000i
   damage: 010000000400000003000000030000000500000002000000i
   evolutionCost: 030000000300000004000000030000000500000000000000i
@@ -27,3 +41,23 @@ MonoBehaviour:
   botDelay: 0.65
   jumpDuration: 0.35
   jumpHeight: 45
+  shieldBearerCost: 3
+  shieldCapacity: 2
+  lancerCost: 3
+  lancerDamage: 2
+  lancerRange: 2
+  lightShieldBearerSprite: {fileID: 21300000, guid: f31f1f2f1d5c5c54190d693c3437bdca, type: 3}
+  darkShieldBearerSprite: {fileID: 21300000, guid: aaf7e5ea85438a842a773eb056b33176, type: 3}
+  lightLancerSprite: {fileID: 21300000, guid: b4e67e47ff2f49a69f8ccedb230813bb, type: 3}
+  darkLancerSprite: {fileID: 21300000, guid: 6a0254c4a13142eab1e2707acc1a85fc, type: 3}
+  healthTransitionDuration: 0.35
+  healthHoldDuration: 0.45
+  healthColor: {r: 0.35, g: 0.88, b: 0.37, a: 1}
+  damageColor: {r: 1, g: 0.45, b: 0.35, a: 1}
+  shieldColor: {r: 0.4, g: 0.83, b: 1, a: 1}
+  barBackgroundColor: {r: 0.09, g: 0.1, b: 0.14, a: 0.97}
+  catapultProjectileSprite: {fileID: 21300000, guid: 7e6b0048714593549a320ee333524eb4, type: 3}
+  projectileDuration: 0.42
+  projectileHeight: 70
+  projectileSize: 22
+  projectileRotation: 360

@@ -3,4 +3,5 @@
   <Project Path="XadrezRpg.Tests.EditMode.csproj" />
   <Project Path="XadrezRpg.Runtime.csproj" />
   <Project Path="Unity.2D.Welcome.csproj" />
+  <Project Path="XadrezRpg.Tests.PlayMode.csproj" />
 </Solution>

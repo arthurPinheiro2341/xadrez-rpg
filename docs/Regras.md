@@ -23,7 +23,7 @@ As regras abaixo distinguem decisões aceitas de propostas para o protótipo. Ne
 | Ação principal | Uma movimentação ou um ataque por turno |
 | Evolução | No máximo uma compra antes da ação principal |
 | Dinheiro inicial | 0 moedas; primeiro recebimento no início do primeiro turno de cada jogador |
-| Renda | +2 moedas por turno próprio, acumuladas sem limite no primeiro teste |
+| Renda | 1 ouro por turno próprio, até 10 de ouro por jogador |
 | Contra-ataque | Não existe automático no primeiro protótipo |
 | Ataque | Dano fixo, sem sorte, armadura ou crítico |
 | Evolução de atributos | Preservar o dano já sofrido; vida atual = máximo(1, nova vida máxima − dano sofrido) |

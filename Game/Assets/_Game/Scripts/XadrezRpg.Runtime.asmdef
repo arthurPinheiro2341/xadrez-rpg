@@ -2,7 +2,7 @@
   "name": "XadrezRpg.Runtime",
   "rootNamespace": "XadrezRpg",
   "references": [
-    "Unity.ugui"
+    "Unity.ugui", "Unity.RenderPipelines.Universal.2D.Runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

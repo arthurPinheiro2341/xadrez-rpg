@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3830cbf3b6de4179a783f8c869ae9d0d, type: 3}
+  m_Name: HallSettings
+  m_EditorClassIdentifier: XadrezRpg.Runtime::XadrezRpg.Combat.HallSettings
+  hall: {fileID: 21300000, guid: 957ecc0601ed4339b4844e4392ef45e1, type: 3}
+  litMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+  menuMusic: {fileID: 8300000, guid: c6fe83fe53babcb44b38445bcb3bc4a3, type: 3}
+  matchMusic: {fileID: 8300000, guid: b1698654d420cec4283dfd4116bc1f9d, type: 3}
+  landing:
+  - {fileID: 8300000, guid: 81a361bf68d93fc498c26cebc3c6be73, type: 3}
+  - {fileID: 8300000, guid: fe06963040a401d49b20aef90ad558fb, type: 3}
+  - {fileID: 8300000, guid: fc1d155c39e4bee43886a41a232d86a5, type: 3}
+  attack:
+  - {fileID: 8300000, guid: b0d528b87333e344d8447a811525ad82, type: 3}
+  - {fileID: 8300000, guid: deace3e7dac69ca4eb1bc46c805f781e, type: 3}
+  - {fileID: 8300000, guid: d10feeaac758b60439f4dc08bcd0abee, type: 3}
+  ambient: {r: 0.98, g: 0.995, b: 1, a: 1}
+  ambientIntensity: 0.97
+  sunlight: {r: 1, g: 0.9, b: 0.69, a: 1}
+  sunlightIntensity: 0.14
+  sunRadius: 8
+  window: {x: -0.37, y: 0.44}
+  boardHeight: 0.6376196
+  boardOffset: {x: 0, y: -0.00371945}
+  handDuration: 0.19
+  hoverLift: 12
+  cardWidth: 178
+  messageSeconds: 3
+  cardHighlight: {fileID: 2800000, guid: c4933d8a2b3b6144481d91357a48750c, type: 3}
+  cardFaces:
+  - {fileID: 2800000, guid: 1586d173be256724a83b772210e86bcc, type: 3}
+  - {fileID: 2800000, guid: 0328dc1fba4ab294fada795cc3cedb7c, type: 3}
+  - {fileID: 2800000, guid: b967a6779eec4bb4e858d6ce1426182e, type: 3}
+  - {fileID: 2800000, guid: 4e719553d2848a349a639e7f2759f154, type: 3}
+  - {fileID: 2800000, guid: c4dde460294345d4c99e10a81d7aa335, type: 3}
+  - {fileID: 2800000, guid: f97e92fc75a1feb49911582692f15587, type: 3}
+  - {fileID: 2800000, guid: acaf88bebb1da014cbce733e502290f9, type: 3}
+  - {fileID: 2800000, guid: 1ba3c33effbfa98478e80f5d5b7467cc, type: 3}
+  - {fileID: 2800000, guid: d459ac45e59d54c4385798db563fec72, type: 3}
+  - {fileID: 2800000, guid: 6584aeb532c70204cafd712e4514f8d2, type: 3}
+  - {fileID: 2800000, guid: ee5a45057d4acb2448f36f7bebf0b251, type: 3}
+  - {fileID: 2800000, guid: 374e99fd92980304684bb777bb0e99ac, type: 3}
+  - {fileID: 2800000, guid: 9dfb650cb70a5dc48a7a41c9efb85eff, type: 3}
+  - {fileID: 2800000, guid: 6d7ba58750871744f942a90e7b009e24, type: 3}
+  - {fileID: 2800000, guid: 7d17045be7dfbe94b9efac3bf0c7d2a3, type: 3}
+  - {fileID: 2800000, guid: 4298b9ad0be255e4584e724c7a68eae7, type: 3}
+  - {fileID: 2800000, guid: 0f5d1f57de25f8549a4aa55fe2df5e60, type: 3}
+  - {fileID: 2800000, guid: c99a67aefd8a0b541bfdbf20791887db, type: 3}
+  - {fileID: 2800000, guid: 8bdcbf37e2103cf4e9ca173d6fc2b21a, type: 3}
+  - {fileID: 2800000, guid: ff75bcaa9ad7cf44aa6171a1c046b778, type: 3}
+  - {fileID: 2800000, guid: 2cdb5003282299d4a898d5bd328adaea, type: 3}
+  - {fileID: 2800000, guid: ffe6de1c44d040c4685f9f3543265529, type: 3}
