@@ -14,6 +14,7 @@ namespace XadrezRpg.Combat
         static int nextMode = -1;
         int mode;
         float master, music, effects, reveal;
+        float menuFade, gameFade;
         bool leaving;
         string hoverLabel;
         AudioSource menuTrack, gameTrack, sounds;
@@ -203,6 +204,7 @@ namespace XadrezRpg.Combat
 
         void SetPage(Page value)
         {
+            if (page == Page.Settings && value != Page.Settings) PlayerPrefs.Save();
             if (value != Page.Playing) GetComponent<RpgController>()?.CancelCard();
             var before = page;
             Clock?.Pause(Time.realtimeSinceStartupAsDouble, value != Page.Playing);
@@ -242,9 +244,9 @@ namespace XadrezRpg.Combat
             if (!Art) return;
             Clock?.Tick(Time.realtimeSinceStartupAsDouble);
             CheckTimeout();
-            Fade(menuTrack, !leaving && !InMatch);
-            Fade(gameTrack, !leaving && InMatch);
-            sounds.volume = master * effects * Art.effectsGain;
+            Fade(menuTrack, !leaving && !InMatch, ref menuFade);
+            Fade(gameTrack, !leaving && InMatch, ref gameFade);
+            ApplyVolumes();
             CheckWarning();
             reveal = Mathf.MoveTowards(reveal, leaving ? 1 : 0, Time.unscaledDeltaTime * 5);
         }
@@ -335,13 +337,13 @@ namespace XadrezRpg.Combat
             frame.localScale = Vector3.one * (size / frame.rect.width);
         }
 
-        void Fade(AudioSource source, bool active)
+        void Fade(AudioSource source, bool active, ref float mix)
         {
             if (!source.clip) return;
-            float target = active ? master * music * Art.musicGain : 0;
-            if (target > 0 && !source.isPlaying) source.Play();
-            source.volume = Mathf.MoveTowards(source.volume,target,Time.unscaledDeltaTime * Mathf.Max(.05f,master * music * Art.musicGain) / Mathf.Max(.1f, Art.fadeSeconds));
-            if (target == 0 && source.volume == 0 && source.isPlaying) source.Stop();
+            // Only a change of scene or music context fades. Muting preserves playback position.
+            mix = Mathf.MoveTowards(mix, active ? 1f : 0f, Time.unscaledDeltaTime / Mathf.Max(.1f, Art.fadeSeconds));
+            if (active && !source.isPlaying) source.Play();
+            if (!active && mix == 0 && source.isPlaying) source.Stop();
         }
 
         System.Collections.IEnumerator ChangeScene()

@@ -1,6 +1,6 @@
 # RPG jogável — configuração e teste
 
-Abra `Game/Assets/_Game/Scenes/Board.unity` e pressione Play. O menu oferece RPG contra o bot (três dificuldades), RPG local e xadrez clássico local. Use Pausar ou Esc para continuar, ajustar volumes, reiniciar ou voltar ao menu. Reiniciar e abandonar exigem confirmação.
+Abra `Game/Assets/_Game/Scenes/Board.unity` e pressione Play. **Jogar** abre a preparação. Escolha o modo à esquerda e o relógio à direita. A dificuldade só aparece contra o bot. A partida começa ao clicar em **Iniciar partida**. Use Pausa ou Esc para continuar, ajustar volumes, reiniciar ou voltar ao menu. Reiniciar e abandonar exigem confirmação.
 
 ## Uso
 
@@ -69,7 +69,7 @@ No turno de resposta ao avanço de duas casas, o Peão adjacente pode atacar na 
 
 ## Relógio dos três modos
 
-No menu principal ou em **Novo jogo**, abra **Relógio**, escolha **Sem limite** e clique em **Aplicar**. A opção vale para os dois lados nos três modos e permanece ao reiniciar. Sem contagem, não há incremento, aviso de tempo baixo ou derrota por tempo. O bot mantém o orçamento de análise da dificuldade. Ao voltar a **Com tempo**, os valores anteriores reaparecem.
+Em **Jogar** ou **Novo jogo**, clique no valor do relógio, escolha **Sem limite** e clique em **Aplicar**. A opção vale para os dois lados nos três modos e permanece ao reiniciar. Sem contagem, não há incremento, aviso de tempo baixo ou derrota por tempo. O bot mantém o orçamento de análise da dificuldade. Ao voltar a **Com tempo**, os valores anteriores reaparecem.
 
 Em **Com tempo**, ajuste de 1 a 60 minutos por lado e de 0 a 60 segundos por turno. **Restaurar 7 min + 3 s** repõe o padrão. **Aplicar** salva a última escolha em PlayerPrefs. Cancelar descarta a edição. A configuração é igual para ambos os lados, fica fixa na partida e se repete ao reiniciar. **Novo jogo** permite alterá-la. O relógio ativo fica dourado e sublinhado. O aviso vermelho começa em 30 s (`lowTimeSeconds`). A referência é `Time.realtimeSinceStartupAsDouble`. A pausa oficial e as animações obrigatórias suspendem a cobrança. O tempo de escolha da promoção, das cartas e de busca do bot conta. A contagem começa ao entrar na partida. Reiniciar cria saldos novos. Voltar ao menu encerra a contagem.
 
@@ -123,9 +123,9 @@ Veja o [mapa de sons, variações e impactos](Audio.md) para ajustar a mixagem e
 
 ### Conferência na Unity
 
-1. Abra Board e dê Play. Verifique a música e a ausência de RpgController até escolher o modo. Entre no RPG contra bot em cada dificuldade e confira a resposta do bot.
+1. Abra Board e dê Play. Verifique a música e a ausência de RpgController até iniciar a partida. Entre no RPG contra bot em cada dificuldade e confira a resposta do bot.
 2. Em 16:9 e 4:3, selecione casas nos quatro cantos, mova um peão e confira a chegada, a seleção e o histórico.
 3. Pause durante o salto, o voo da catapulta e a espera do bot. Clique sobre casas e pressione Enter. Ao continuar, confira uma única resolução do golpe e um único turno do bot.
-4. Altere Geral, Música e Efeitos, saia das configurações e reinicie o Play. Confira os três valores e a troca suave das faixas.
+4. Arraste Geral, Música e Efeitos no menu e na pausa. Confira a resposta imediata, saia das configurações e reinicie o Play. Confira os três valores e a troca suave das faixas.
 5. Cancele e depois confirme Reiniciar e Voltar ao menu. Confira a posição inicial, o modo e uma única música após a transição. Repita nos dois modos locais, incluindo uma promoção no clássico.
 6. Abra Window > General > Test Runner e execute EditMode e PlayMode. Confira visualmente as peças escuras, a taça fora das casas e o sincronismo dos impactos também com som habilitado.

@@ -115,9 +115,18 @@ namespace XadrezRpg.Combat
             foreach (var voice in voices) if (voice.demo) voice.source.Stop();
         }
 
+        private void ApplyVolumes()
+        {
+            float trackLevel = master * music * Art.musicGain;
+            menuTrack.volume = trackLevel * menuFade;
+            gameTrack.volume = trackLevel * gameFade;
+            float effectLevel = master * effects * Art.effectsGain;
+            sounds.volume = effectLevel;
+            foreach (var voice in voices) voice.source.volume = effectLevel * voice.gain;
+        }
+
         private void CheckWarning()
         {
-            foreach (var voice in voices) voice.source.volume = master * effects * Art.effectsGain * voice.gain;
             if (!Playing || Clock == null || !Clock.Running) return;
             int index = (int)Clock.Active;
             if (warned[index] || Clock.Remaining(Clock.Active) > lowSeconds) return;

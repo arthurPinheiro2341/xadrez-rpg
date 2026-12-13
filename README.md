@@ -8,8 +8,11 @@ No RPG, cada peça tem vida e dano. O jogador recebe 1 ouro por turno, acumula a
 
 1. Abra a pasta `Game` pelo Unity Hub usando a Unity **6000.6.10f1**.
 2. Abra `Assets/_Game/Scenes/Board.unity` e pressione **Play**.
-3. Escolha RPG contra o bot (Fácil, Médio ou Difícil), RPG local ou xadrez clássico local.
-4. No RPG, selecione uma peça aliada e arraste a carta até ela. Também é possível clicar na carta e depois na peça. Esc cancela a escolha ou abre a pausa.
+3. Clique em **Jogar**. Escolha **Contra o bot**, **RPG local** ou **Xadrez clássico local**. Contra o bot, selecione Fácil, Médio ou Difícil à direita.
+4. Para ajustar o tempo ou jogar **Sem limite**, clique no valor do relógio e depois em **Aplicar**. Clique em **Iniciar partida** para começar.
+5. No RPG, selecione uma peça aliada e arraste a carta até ela. Também é possível clicar na carta e depois na peça. Esc cancela a escolha ou abre a pausa.
+
+**Como jogar** abre o tutorial. Em **Configurações**, os volumes mudam enquanto você arrasta os controles. No menu inicial do executável para Windows, essa tela também oferece **Sair do jogo**.
 
 ## Onde encontrar cada parte
 

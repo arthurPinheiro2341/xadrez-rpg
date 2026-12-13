@@ -59,6 +59,72 @@ namespace XadrezRpg.Tests.PlayMode
         private static T Field<T>(object obj, string key) =>
             (T)obj.GetType().GetField(key,Private).GetValue(obj);
 
+        private IEnumerator LoadMenu()
+        {
+            yield return SceneManager.LoadSceneAsync("Board");
+            yield return Wait(() => (hall = Object.FindAnyObjectByType<HallMenu>()) && hall.Art);
+        }
+
+        [UnityTest]
+        public IEnumerator HomeShowsThreeChoicesAndSetupWaitsForStart()
+        {
+            yield return LoadMenu();
+            var buttons = Field<List<string>>(hall, "order");
+            yield return Wait(() => buttons.Count > 0);
+            CollectionAssert.AreEqual(new[]{"Jogar", "Como jogar", "Configurações"}, buttons);
+            Page("NewGame");
+            yield return Wait(() => buttons.Contains("Iniciar partida"));
+            Assert.That(buttons, Does.Contain("Difícil"));
+            typeof(HallMenu).GetField("proposedMode",Private).SetValue(hall,1);
+            yield return Wait(() => !buttons.Contains("Difícil"));
+            Call(hall,"OpenTimeControl");
+            Call(hall,"SaveTimeControl");
+            yield return Wait(() => buttons.Contains("Iniciar partida"));
+            Assert.That(buttons, Does.Not.Contain("Médio"));
+            Assert.That(hall.Clock, Is.Null);
+            Assert.That(hall.Playing, Is.False);
+            Call(hall,"Choose",Field<int>(hall,"proposedMode"));
+            Assert.That(hall.Playing && hall.Clock.Running, Is.True);
+            Assert.That(Field<int>(hall,"mode"), Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator VolumeChangesApplyWithinOneFrameIncludingPause()
+        {
+            yield return LoadMenu();
+            var menu = Field<AudioSource>(hall,"menuTrack");
+            var game = Field<AudioSource>(hall,"gameTrack");
+            var ui = Field<AudioSource>(hall,"sounds");
+            void Levels(float master, float music, float effects)
+            {
+                typeof(HallMenu).GetField("master",Private).SetValue(hall,master);
+                typeof(HallMenu).GetField("music",Private).SetValue(hall,music);
+                typeof(HallMenu).GetField("effects",Private).SetValue(hall,effects);
+                Call(hall,"ApplyVolumes");
+                Assert.That(ui.volume,Is.EqualTo(master*effects*hall.Art.effectsGain).Within(.0001f));
+            }
+            yield return Wait(() => Field<float>(hall,"menuFade") == 1);
+            Call(hall,"Settings");
+            Levels(.5f,.2f,.75f);
+            Assert.That(menu.volume,Is.EqualTo(.1f*hall.Art.musicGain).Within(.0001f));
+            Levels(0,1,1);
+            Assert.That(menu.volume,Is.Zero);
+            Levels(1,1,0);
+            Assert.That(menu.volume,Is.EqualTo(hall.Art.musicGain).Within(.0001f));
+            Assert.That(game.volume,Is.Zero);
+            Page("Home");
+            Call(hall,"StartMatch",1);
+            yield return Wait(() => Field<float>(hall,"gameFade") == 1);
+            Page("Pause");
+            Call(hall,"Settings");
+            Levels(1,0,.4f);
+            Assert.That(game.volume,Is.Zero);
+            Levels(.5f,.8f,1);
+            Assert.That(game.volume,Is.EqualTo(.4f*hall.Art.musicGain).Within(.0001f));
+            Assert.That(menu.volume,Is.Zero);
+            Assert.That(hall.Clock.Paused,Is.True);
+        }
+
         [UnityTest]
         public IEnumerator UnlimitedChoiceSurvivesRestartAndReturnsToPreviousTime()
         {
@@ -288,9 +354,7 @@ namespace XadrezRpg.Tests.PlayMode
 
         private IEnumerator StartMode(int mode)
         {
-            yield return SceneManager.LoadSceneAsync("Board");
-            yield return null;
-            hall = Object.FindAnyObjectByType<HallMenu>();
+            yield return LoadMenu();
             board = Object.FindAnyObjectByType<BoardView>();
             Call(hall, "StartMatch", mode);
             controller = hall.GetComponent<RpgController>();

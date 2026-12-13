@@ -14,6 +14,7 @@ namespace XadrezRpg.Combat
         private bool defeat;
         private Vector2 historyScroll, resultScroll;
         private RpgDifficulty proposed;
+        private int proposedMode;
         private readonly List<string> order = new();
         private readonly Dictionary<string, float> highlights = new();
         private string focused;
@@ -245,7 +246,7 @@ namespace XadrezRpg.Combat
             if (fire) InterfaceSound(label switch
             {
                 "Histórico" => HistoryOpen ? HallCue.UI_Painel_Fechar : HallCue.UI_Painel_Abrir,
-                "Pausa" or "Como jogar" or "Configurações" => HallCue.UI_Painel_Abrir,
+                "Pausa" or "Jogar" or "Como jogar" or "Configurações" => HallCue.UI_Painel_Abrir,
                 "Continuar" => HallCue.UI_Painel_Fechar,
                 "Cancelar" or "Voltar" or "Sair do tutorial" or "Voltar ao menu" => HallCue.UI_Cancelar,
                 _ => HallCue.UI_Click
@@ -338,20 +339,22 @@ namespace XadrezRpg.Combat
                 return;
             }
 
-            bool backdrop = (!InMatch || page == Page.NewGame) && Art.mainBackground;
+            bool setup = page == Page.NewGame;
+            bool backdrop = (!InMatch || setup || page == Page.ClockSetup) && Art.mainBackground;
             if (backdrop) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Art.mainBackground.texture,ScaleMode.ScaleAndCrop);
             Shade((backdrop && page != Page.Settings ? 0 : .46f) + .48f * reveal);
             bool result = page == Page.Result;
-            bool home = page == Page.Home || page == Page.NewGame;
+            bool home = page == Page.Home;
             bool confirm = page == Page.Restart || page == Page.Leave;
             bool canQuit = !Application.isEditor && !Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer;
-            float w = result ? 764 : home ? 478 : 434;
-            float h = result ? 600 : home ? (page == Page.Home && canQuit ? 650 : 596) :
+            float w = result ? 764 : setup ? 790 : home ? 478 : 434;
+            float h = result ? 600 : setup ? 446 : home ? 356 :
                 confirm ? 238 : page == Page.Pause ? 446 : page == Page.ClockSetup ? 525 : 410;
             float scale = Mathf.Min(1.5f, Screen.height / (h+56), Screen.width / (w+36));
+            if (home && backdrop) scale = Mathf.Min(scale, Mathf.Max(.8f, Screen.width / 1152f));
             float x = (Screen.width/scale-w)/2, y = (Screen.height/scale-h)/2;
             GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
-            if (home && backdrop) x = Mathf.Max(8, Screen.width/scale*.208f-w/2);
+            if (home && backdrop) x = Mathf.Max(8, Screen.width/scale*.215f-w/2);
             else Panel(new Rect(x,y,w,h), result ? (defeat ? Art.defeatPanel : Art.victoryPanel) :
                 confirm ? Art.confirmationPanel : Art.pausePanel);
             string titleText = page switch
@@ -369,29 +372,11 @@ namespace XadrezRpg.Combat
             Rect Row(float top) => new(x+36,y+top,w-72,49);
             if (home)
             {
-                Text(new Rect(x,y+99,w,25), "DIFICULDADE DO BOT", 15, Chestnut);
-                Text(new Rect(x,y+98,w,25), "DIFICULDADE DO BOT", 15, Cream);
-                float step = (w-64)/3;
-                for (int i = 0; i < 3; i++)
-                {
-                    string label = i == 0 ? "Fácil" : i == 1 ? "Médio" : "Difícil";
-                    var option = new Rect(x+36+i*step,y+134,step-8,42);
-                    if (DrawButton(option, label, (int)proposed == i)) proposed = (RpgDifficulty)i;
-                    if ((int)proposed == i) Gem(option.center.x, option.yMax+2, 4, Glow);
-                }
-                if (DrawButton(Row(193), "Relógio  •  " + selectedClock)) OpenTimeControl();
-                else if (DrawButton(Row(261), "Jogar contra o bot")) Choose(0);
-                else if (DrawButton(Row(320), "RPG local")) Choose(1);
-                else if (DrawButton(Row(379), "Xadrez clássico local")) Choose(2);
-                else if (page == Page.NewGame)
-                {
-                    if (DrawButton(Row(460), Clock == null ? "Voltar ao menu" : "Voltar ao resultado"))
-                        SetPage(Clock == null ? Page.Home : Page.Result);
-                }
-                else if (DrawButton(Row(450), "Como jogar")) OpenLesson();
-                else if (DrawButton(Row(508), "Configurações")) Settings();
-                else if (canQuit && DrawButton(Row(566), "Sair")) Application.Quit();
+                if (DrawButton(Row(121), "Jogar", true)) SetPage(Page.NewGame);
+                else if (DrawButton(Row(190), "Como jogar")) OpenLesson();
+                else if (DrawButton(Row(259), "Configurações")) Settings();
             }
+            else if (setup) DrawNewGame(x,y,w);
             else if (page == Page.ClockSetup) DrawTimeControl(x,y,w);
             else if (result)
             {
@@ -404,6 +389,7 @@ namespace XadrezRpg.Combat
                 else if (DrawButton(Option(1), "Novo jogo"))
                 {
                     proposed = RpgController.Difficulty;
+                    proposedMode = mode;
                     SetPage(Page.NewGame);
                 }
                 else if (DrawButton(Option(2), "Voltar ao menu")) Reload(-1);
@@ -421,7 +407,12 @@ namespace XadrezRpg.Combat
                 Volume(Row(103), "Geral", "master", ref master);
                 Volume(Row(172), "Música", "music", ref music);
                 Volume(Row(241), "Efeitos", "effects", ref effects);
-                if (DrawButton(Row(324), "Voltar")) SetPage(previous);
+                if (canQuit && previous == Page.Home)
+                {
+                    if (DrawButton(new Rect(x+36,y+324,174,49), "Voltar")) SetPage(previous);
+                    else if (DrawButton(new Rect(x+224,y+324,174,49), "Sair do jogo")) Application.Quit();
+                }
+                else if (DrawButton(Row(324), "Voltar")) SetPage(previous);
             }
             else
             {
@@ -430,6 +421,43 @@ namespace XadrezRpg.Combat
                 else if (DrawButton(new Rect(x+224,y+151,174,49), "Confirmar", true)) Reload(page == Page.Restart ? mode : -1);
             }
             GUI.matrix = matrix;
+        }
+
+        private void DrawNewGame(float x, float y, float w)
+        {
+            float mid = x + w/2, col = w/2 - 70;
+            Rect Left(float top) => new(x+46, y+top, col, 49);
+            Rect Right(float top) => new(mid+24, y+top, col, 49);
+            Paint(new Rect(mid,y+113,1,201), Bronze);
+            Gem(mid, y+214, 4, Trim);
+            Text(Left(95), "MODO DE JOGO", 16, Trim);
+            for (int i = 0; i < 3; i++)
+            {
+                var row = Left(141+i*60);
+                string name = i == 0 ? "Contra o bot" : i == 1 ? "RPG local" : "Xadrez clássico local";
+                if (DrawButton(row, name, proposedMode == i)) proposedMode = i;
+                if (proposedMode == i) Gem(row.x-8, row.center.y, 4, Glow);
+            }
+
+            bool bot = proposedMode == 0;
+            if (bot)
+            {
+                Text(Right(95), "DIFICULDADE DO BOT", 16, Trim);
+                float step = (col+5)/3;
+                for (int i = 0; i < 3; i++)
+                {
+                    string label = i == 0 ? "Fácil" : i == 1 ? "Médio" : "Difícil";
+                    var option = new Rect(mid+24+i*step, y+141, step-5, 46);
+                    if (DrawButton(option,label,(int)proposed == i)) proposed = (RpgDifficulty)i;
+                    if ((int)proposed == i) Gem(option.center.x,option.yMax+2,4,Glow);
+                }
+            }
+            Text(Right(bot ? 204 : 147), "RELÓGIO", 16, Trim);
+            if (DrawButton(Right(bot ? 250 : 193), selectedClock.ToString())) OpenTimeControl();
+            Paint(new Rect(x+46,y+333,w-92,1), Bronze);
+            if (DrawButton(Left(353), Clock == null ? "Voltar ao menu" : "Voltar ao resultado"))
+                SetPage(Clock == null ? Page.Home : Page.Result);
+            else if (DrawButton(Right(353), "Iniciar partida", true)) Choose(proposedMode);
         }
 
         private void Settings()
@@ -453,14 +481,14 @@ namespace XadrezRpg.Combat
             StartCoroutine(ChangeScene());
         }
 
-        private static void Volume(Rect row, string label, string key, ref float value)
+        private void Volume(Rect row, string label, string key, ref float value)
         {
             Text(new Rect(row.x,row.y,row.width,25), label + "   " + Mathf.RoundToInt(value*100) + "%", 18, Cream);
             float updated = GUI.HorizontalSlider(new Rect(row.x,row.y+32,row.width,22), value, 0, 1);
             if (updated == value) return;
             value = updated;
+            ApplyVolumes();
             PlayerPrefs.SetFloat("hall." + key, value);
-            PlayerPrefs.Save();
         }
     }
 }
