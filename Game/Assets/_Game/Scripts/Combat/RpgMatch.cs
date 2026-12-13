@@ -14,6 +14,7 @@ namespace XadrezRpg.Combat
         public PieceType Type;
         public PieceColor Color;
         public int Health;
+        public bool CastleEligible { get; internal set; }
         public int UsesLeft { get; internal set; }
         public int PetrifiedTurns { get; internal set; }
         public BoardCoordinate ReturnSquare { get; internal set; }
@@ -36,14 +37,16 @@ namespace XadrezRpg.Combat
     public readonly struct RpgImpact
     {
         public readonly BoardCoordinate At;
-        public readonly int HealthBefore, HealthAfter, MaxHealth, ShieldBefore, ShieldAfter, MaxShield;
+        public readonly int HealthBefore, HealthAfter, MaxHealth, ShieldBefore, ShieldAfter, MaxShield, MaxHealthAfter, LifeDamage;
         public bool ShieldBroken => ShieldBefore > 0 && ShieldAfter == 0;
-        public RpgImpact(BoardCoordinate at, int healthBefore, int healthAfter, int maxHealth, int shieldBefore, int shieldAfter, int maxShield)
+        public RpgImpact(BoardCoordinate at, int healthBefore, int healthAfter, int maxHealth, int shieldBefore, int shieldAfter, int maxShield, int maxAfter = 0, int lifeDamage = -1)
         {
             At = at;
             HealthBefore = healthBefore;
             HealthAfter = healthAfter;
             MaxHealth = maxHealth;
+            MaxHealthAfter = maxAfter > 0 ? maxAfter : maxHealth;
+            LifeDamage = lifeDamage >= 0 ? lifeDamage : Math.Max(0, healthBefore - healthAfter);
             ShieldBefore = shieldBefore;
             ShieldAfter = shieldAfter;
             MaxShield = maxShield;
@@ -93,8 +96,10 @@ namespace XadrezRpg.Combat
         public int UnitDamage(RpgUnit unit) => AttackDamage(unit.Type, unit.Evolution);
 
         public int AttackDamage(PieceType type, RpgEvolution evolution) =>
-            evolution == RpgEvolution.Standard && type == PieceType.Queen
-                ? balance.valkyrieDamage : balance.Damage(type);
+            balance.Damage(type, evolution);
+        public int MaxHealth(RpgUnit unit) => balance.Health(unit.Type, unit.Evolution);
+        public int EvolvedHealth(RpgUnit unit, RpgEvolution evolution) =>
+            Math.Max(1, balance.Health(unit.Type, evolution) - Math.Max(0, MaxHealth(unit) - unit.Health));
 
         public static string BaseName(PieceType type) => NormalNames[(int)type];
         public static string UnitName(RpgUnit unit) => EvolutionName(unit.Type, unit.Evolution);
@@ -119,25 +124,26 @@ namespace XadrezRpg.Combat
             (_, RpgEvolution.Wall) => $"Absorve {balance.wallShield} de dano. Ao quebrar, o escudo não se renova.",
             (_, RpgEvolution.Skeleton) => $"Volta com {balance.returnHealth} PV onde evoluiu ou em vizinha livre. Retornos: {balance.returnUses}.",
             (_, RpgEvolution.Medusa) => $"Petrifica inimigo até {balance.petrifyRange} casas, exceto Rei. Turnos: {balance.petrifyTurns}. Usos: {balance.petrifyUses}.",
-            (PieceType.Pawn, _) => $"Causa {balance.Damage(type)} de dano a cada inimigo nas três casas à frente.",
+            (PieceType.Pawn, _) => $"Corte: {balance.slashDamage} de dano nas 3 casas à frente. Na diagonal, também corta os vizinhos.",
             (PieceType.Bishop, _) => $"Cura {balance.healAmount} PV de um aliado a até {balance.healRange} casas.",
             (PieceType.Rook, _) => $"Atira sem se mover. Dano: {balance.catapultDamage}. Alcance: {balance.catapultRange} casas.",
-            (PieceType.Knight, _) => "Ao morrer, invoca um Peão Cavaleiro em casa vizinha livre.",
-            (PieceType.Queen, _) => $"Salta bloqueios. Dano: {balance.valkyrieDamage}. Ações extras por abate no turno: até {balance.valkyrieBonusMoves}.",
+            (PieceType.Knight, _) => $"Ao morrer, invoca até {balance.trojanCount} Peões Cavaleiros em casas vizinhas livres.",
+            (PieceType.Queen, _) => $"Salta peças, exceto torres. Abate dá ação extra (até {balance.valkyrieBonusMoves} por turno).",
             _ => "Sem habilidade de classe."
         };
         public int ShieldLimit(RpgUnit unit) => unit.Evolution == RpgEvolution.Wall ? balance.wallShield : ShieldCapacity;
         public int ShieldCapacity => Math.Max(1, balance.shieldCapacity);
         private int LancerRange => Math.Clamp(balance.lancerRange, 1, 2);
         public static bool HasTargetedSkill(RpgUnit unit) => unit.Evolution == RpgEvolution.Lancer ||
-            (unit.UsesLeft > 0 && (unit.Evolution == RpgEvolution.Medusa || unit.Evolution == RpgEvolution.Necromancer)) ||
+            unit.Evolution == RpgEvolution.Medusa || unit.Evolution == RpgEvolution.Necromancer ||
             (unit.Evolution == RpgEvolution.Standard &&
                 (unit.Type == PieceType.Pawn || unit.Type == PieceType.Bishop || unit.Type == PieceType.Rook));
         public RpgMatch(RpgBalance settings)
         {
             balance = settings;
             foreach (var entry in new ChessGame().GetPieces())
-                Units.Add(entry.Coordinate, new RpgUnit { Type = entry.Piece.Type, Color = entry.Piece.Color, Health = settings.Health(entry.Piece.Type) });
+                Units.Add(entry.Coordinate, new RpgUnit { Type = entry.Piece.Type, Color = entry.Piece.Color,
+                    CastleEligible = entry.Piece.Type == PieceType.King || entry.Piece.Type == PieceType.Rook, Health = settings.Health(entry.Piece.Type) });
             Turn = PieceColor.Light;
             BeginTurn();
         }
@@ -177,6 +183,7 @@ namespace XadrezRpg.Combat
             if (!CanEvolve(purchase)) return false;
             var unit = Units[purchase.At];
             Coins[(int)Turn] -= balance.Cost(unit.Type, purchase.Evolution);
+            unit.Health = EvolvedHealth(unit, purchase.Evolution);
             unit.Evolution = purchase.Evolution;
             if (unit.Evolution == RpgEvolution.ShieldBearer) unit.Shield = ShieldCapacity;
             if (unit.Evolution == RpgEvolution.Wall) unit.Shield = balance.wallShield;
@@ -200,7 +207,7 @@ namespace XadrezRpg.Combat
             return result;
         }
 
-        internal void Collect(BoardCoordinate from, List<RpgAction> result, PieceColor side)
+        internal void Collect(BoardCoordinate from, List<RpgAction> result, PieceColor side, bool includeCastle = true)
         {
             if (resolving || Winner.HasValue || !Units.TryGetValue(from, out var unit) || unit.Color != side || unit.PetrifiedTurns > 0) return;
             if (side == Turn && bonusPiece.HasValue && from != bonusPiece.Value) return;
@@ -213,66 +220,41 @@ namespace XadrezRpg.Combat
                     if (!move.IsCastle && !move.IsEnPassant && (!move.Promotion.HasValue || move.Promotion == PieceType.Queen))
                         result.Add(new RpgAction(from, move.To));
             }
+            if (unit.Type == PieceType.King && unit.CastleEligible && includeCastle)
+                CollectCastles(from, unit, result);
+            if (unit.Type == PieceType.Pawn && side == Turn && EnPassantTarget is BoardCoordinate ep &&
+                Math.Abs(ep.File - from.File) == 1 && ep.Rank == from.Rank + (side == PieceColor.Light ? 1 : -1) &&
+                !Units.ContainsKey(ep) && Units.TryGetValue(new BoardCoordinate(ep.File, from.Rank), out var passed) &&
+                ReferenceEquals(passed, vulnerable) && passed.Type == PieceType.Pawn && passed.Color != side)
+                result.Add(new RpgAction(from, ep));
             if (!unit.Evolved) return;
-            if (unit.Evolution == RpgEvolution.Necromancer && unit.UsesLeft > 0 && LastFallen(side).HasValue)
+            if (HasTargetedSkill(unit))
             {
-                for (int rank = 0; rank < 8; rank++)
-                    for (int file = 0; file < 8; file++)
-                    {
-                        var square = new BoardCoordinate(file, rank);
-                        if (Distance(from, square) <= balance.reviveRange && !Units.ContainsKey(square))
-                            result.Add(new RpgAction(from, square, true));
-                    }
+                CollectSkill(from, unit, result, null);
+                return;
             }
-            if (unit.Evolution == RpgEvolution.Medusa && unit.UsesLeft > 0)
-                foreach (var entry in Units)
-                    if (entry.Value.Color != side && entry.Value.Type != PieceType.King &&
-                        entry.Value.PetrifiedTurns == 0 && Distance(from, entry.Key) <= balance.petrifyRange)
-                        result.Add(new RpgAction(from, entry.Key, true));
-            if (unit.Evolution != RpgEvolution.Standard && unit.Evolution != RpgEvolution.Lancer) return;
-            int direction = unit.Color == PieceColor.Light ? 1 : -1;
-            if (unit.Evolution == RpgEvolution.Lancer)
-            {
-                for (int step = 1; step <= LancerRange; step++)
-                {
-                    if (!TrySquare(from.File, from.Rank + direction * step, out var target)) break;
-                    if (!Units.TryGetValue(target, out var occupant)) continue;
-                    if (occupant.Color != side) result.Add(new RpgAction(from, target, true));
-                    break;
-                }
-            }
-            if (unit.Type == PieceType.Pawn && unit.Evolution == RpgEvolution.Standard)
-            {
-                for (int dx = -1; dx <= 1; dx++)
-                    if (TrySquare(from.File + dx, from.Rank + direction, out var target)
-                        && Units.TryGetValue(target, out var enemy) && enemy.Color != side)
-                        result.Add(new RpgAction(from, target, true));
-            }
-            if (unit.Type == PieceType.Bishop)
-                foreach (var entry in Units)
-                    if (entry.Value.Color == side && entry.Value.Health < balance.Health(entry.Value.Type)
-                        && Distance(from, entry.Key) <= balance.healRange)
-                        result.Add(new RpgAction(from, entry.Key, true));
-            if (unit.Type == PieceType.Rook)
-                foreach (var entry in Units)
-                    if (entry.Value.Color != side && Distance(from, entry.Key) <= balance.catapultRange)
-                        result.Add(new RpgAction(from, entry.Key, true));
+            if (unit.Evolution != RpgEvolution.Standard) return;
             if (unit.Type == PieceType.Queen)
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 1; dy++)
                     {
                         if (dx == 0 && dy == 0) continue;
                         for (int step = 1; step < 8; step++)
-                            if (TrySquare(from.File + dx * step, from.Rank + dy * step, out var target)
-                                && (!Units.TryGetValue(target, out var occupant) || occupant.Color != side))
+                        {
+                            if (!TrySquare(from.File + dx * step, from.Rank + dy * step, out var target)) break;
+                            if (!Units.TryGetValue(target, out var occupant) || occupant.Color != side)
                                 result.Add(new RpgAction(from, target));
+                            if (occupant?.Type == PieceType.Rook) break;
+                        }
                     }
         }
 
         public int ActionDamage(RpgAction action)
         {
             if (!Units.TryGetValue(action.From, out var unit)) return 0;
-            if (action.Skill && (unit.Evolution == RpgEvolution.Medusa || unit.Evolution == RpgEvolution.Necromancer)) return 0;
+            if (action.Skill && (unit.Evolution == RpgEvolution.Medusa || unit.Type == PieceType.Bishop)) return 0;
+            if (action.Skill && unit.Type == PieceType.Pawn && unit.Evolution == RpgEvolution.Standard)
+                return balance.slashDamage;
             if (action.Skill && unit.Type == PieceType.Rook) return balance.catapultDamage;
             if (action.Skill && unit.Evolution == RpgEvolution.Lancer) return balance.lancerDamage;
             return UnitDamage(unit);
@@ -306,16 +288,35 @@ namespace XadrezRpg.Combat
             int damage = ActionDamage(action);
             string side = Turn == PieceColor.Light ? "Claras" : "Escuras";
             bool rangedShot = action.Skill && unit.Type == PieceType.Rook;
-            bool attack = Units.TryGetValue(action.To, out var defender) && defender.Color != Turn;
-            if (!simulation) LastAction = rangedShot
+            var victimAt = TargetSquare(action);
+            bool enPassant = victimAt != action.To;
+            EnPassantTarget = null;
+            vulnerable = null;
+            bool attack = Units.TryGetValue(victimAt, out var defender) && defender.Color != Turn;
+            if (!simulation) LastAction = enPassant
+                ? $"{side}: en passant {action.From} → {action.To}, alvo em {victimAt}."
+                : rangedShot
                 ? $"{side}: catapulta {action.From} → {action.To}, {damage} de dano."
+                : action.Skill && unit.Type == PieceType.Pawn
+                    ? $"{side}: {UnitName(unit)} usou {(unit.Evolution == RpgEvolution.Lancer ? "estocada" : "corte")} {action.From} → {action.To}."
                 : attack
                     ? $"{side}: {UnitName(unit)} atacou {action.From} → {action.To}."
                     : $"{side}: {UnitName(unit)} moveu {action.From} → {action.To}.";
             bool killed = false;
             deadTrojan.Clear();
             returning.Clear();
-            if (action.Skill && unit.Evolution == RpgEvolution.Necromancer)
+            if (IsCastle(action))
+            {
+                var (corner, crossing) = CastleRook(action.From, action.To);
+                var rook = Units[corner];
+                Units.Remove(action.From);
+                Units.Remove(corner);
+                Units.Add(action.To, unit);
+                Units.Add(crossing, rook);
+                unit.CastleEligible = rook.CastleEligible = false;
+                if (!simulation) LastAction = $"{side}: roque {(action.To.File == 6 ? "pequeno" : "grande")} ({action.From} → {action.To}, {corner} → {crossing}).";
+            }
+            else if (action.Skill && unit.Evolution == RpgEvolution.Necromancer)
             {
                 var grave = fallen[(int)Turn];
                 var type = grave[^1];
@@ -337,46 +338,42 @@ namespace XadrezRpg.Combat
             {
                 var ally = Units[action.To];
                 int before = ally.Health;
-                ally.Health = Math.Min(balance.Health(ally.Type), ally.Health + balance.healAmount);
+                ally.Health = Math.Min(MaxHealth(ally), ally.Health + balance.healAmount);
                 if (ally.Health > before)
-                    impacts?.Add(new RpgImpact(action.To, before, ally.Health, balance.Health(ally.Type),
+                    impacts?.Add(new RpgImpact(action.To, before, ally.Health, MaxHealth(ally),
                         ally.Shield, ally.Shield, ShieldLimit(ally)));
                 if (!simulation) LastAction = $"{side}: Curandeiro em {action.From} curou {UnitName(ally)} em {action.To}: +{ally.Health - before} de vida ({ally.Health}).";
             }
             else
             {
-                targets.Clear();
-                targets.Add(action.To);
-                if (unit.Evolution == RpgEvolution.Standard && unit.Type == PieceType.Pawn && attack)
-                {
-                    targets.Clear();
-                    int forward = Turn == PieceColor.Light ? 1 : -1;
-                    for (int dx = -1; dx <= 1; dx++)
-                        if (TrySquare(action.From.File + dx, action.From.Rank + forward, out var at)) targets.Add(at);
-                }
+                ImpactSquares(action, unit, victimAt, attack, targets);
                 foreach (var target in targets)
                     if (Units.TryGetValue(target, out var enemy) && enemy.Color != Turn)
                     {
                         string enemyName = UnitName(enemy);
                         int oldHealth = enemy.Health;
                         int oldShield = enemy.Shield;
-                        int absorbed = Math.Min(Math.Max(0, damage), oldShield);
+                        int amount = target == victimAt ? damage : balance.slashDamage;
+                        int absorbed = Math.Min(Math.Max(0, amount), oldShield);
                         enemy.Shield -= absorbed;
-                        enemy.Health = Math.Max(0, oldHealth - Math.Max(0, damage - absorbed));
-                        var impact = new RpgImpact(target, oldHealth, enemy.Health, balance.Health(enemy.Type),
-                            oldShield, enemy.Shield, ShieldLimit(enemy));
-                        impacts?.Add(impact);
+                        enemy.Health = Math.Max(0, oldHealth - Math.Max(0, amount - absorbed));
+                        int oldMax = MaxHealth(enemy);
+                        int shieldLimit = ShieldLimit(enemy);
+                        int lostLife = oldHealth - enemy.Health;
                         if (!simulation && absorbed > 0) LastAction += $" {enemyName} em {target}: escudo absorveu {absorbed}.";
-                        if (impact.ShieldBroken && enemy.Evolution == RpgEvolution.ShieldBearer)
+                        if (oldShield > 0 && enemy.Shield == 0 && enemy.Evolution == RpgEvolution.ShieldBearer)
                         {
                             enemy.Evolution = RpgEvolution.None;
-                            if (!simulation) LastAction += " Escudo quebrou; Escudeiro voltou a ser Peão.";
+                            enemy.Health = Math.Min(enemy.Health, MaxHealth(enemy));
+                            if (!simulation) LastAction += " Escudo quebrou. Escudeiro voltou a ser Peão.";
                         }
-                        if (!simulation) LastAction += $" {enemyName} em {target}: -{oldHealth - enemy.Health} de vida ({enemy.Health} restante).";
+                        impacts?.Add(new RpgImpact(target, oldHealth, enemy.Health, oldMax,
+                            oldShield, enemy.Shield, shieldLimit, MaxHealth(enemy), lostLife));
+                        if (!simulation) LastAction += $" {enemyName} em {target}: -{lostLife} de vida ({enemy.Health} restante).";
                         if (enemy.Health > 0) continue;
                         if (!simulation) LastAction += $" {enemyName} eliminado.";
                         Units.Remove(target);
-                        if (target == action.To) killed = true;
+                        if (target == victimAt) killed = true;
                         if (enemy.Type == PieceType.King) Winner = Turn;
                         else if (enemy.Evolution == RpgEvolution.Skeleton && enemy.UsesLeft > 0)
                             returning.Add(enemy);
@@ -388,13 +385,21 @@ namespace XadrezRpg.Combat
                         }
                     }
                 bool stationary = IsStationary(action, unit);
-                if (!stationary && !Units.ContainsKey(action.To))
+                // A committed jump spends the original king/rook right even if the defender survives.
+                if (!stationary) unit.CastleEligible = false;
+                if (!stationary && !Units.ContainsKey(victimAt))
                 {
                     Units.Remove(action.From);
                     Units[action.To] = unit;
+                    if (!action.Skill && unit.Type == PieceType.Pawn && Math.Abs(action.From.Rank - action.To.Rank) == 2)
+                    {
+                        EnPassantTarget = new BoardCoordinate(action.From.File, (action.From.Rank + action.To.Rank) / 2);
+                        vulnerable = unit;
+                    }
                     if (unit.Type == PieceType.Pawn && (action.To.Rank == 0 || action.To.Rank == 7))
                     {
-                        int lost = balance.Health(unit.Type) - unit.Health;
+                        int lost = MaxHealth(unit) - unit.Health;
+                        if (!simulation) LastAction += $" Promoção a Rainha em {action.To}.";
                         unit.Type = PieceType.Queen;
                         unit.Evolved = false;
                         unit.Shield = 0;
@@ -407,14 +412,14 @@ namespace XadrezRpg.Combat
                 if (!Winner.HasValue)
                     foreach (var dead in deadTrojan)
                     {
-                        bool spawned = false;
-                        for (int dy = -1; dy <= 1 && !spawned; dy++)
-                            for (int dx = -1; dx <= 1 && !spawned; dx++)
+                        int spawned = 0;
+                        for (int dy = -1; dy <= 1 && spawned < balance.trojanCount; dy++)
+                            for (int dx = -1; dx <= 1 && spawned < balance.trojanCount; dx++)
                                 if (TrySquare(dead.at.File + dx, dead.at.Rank + dy, out var spawn)
                                     && spawn != dead.at && !Units.ContainsKey(spawn))
                                 {
-                                    Units[spawn] = new RpgUnit { Type = PieceType.Pawn, Color = dead.color, Health = balance.Health(PieceType.Pawn), Evolved = true };
-                                    spawned = true;
+                                    Units[spawn] = new RpgUnit { Type = PieceType.Pawn, Color = dead.color, Health = balance.Health(PieceType.Pawn, RpgEvolution.Standard), Evolved = true };
+                                    spawned++;
                                     events.Add((ResolutionEvent.Summoned, spawn));
                                     if (!simulation) LastAction += $" Troia invocou Cavaleiro em {spawn}.";
                                 }
@@ -446,7 +451,7 @@ namespace XadrezRpg.Combat
                 return;
             }
             knight.UsesLeft--;
-            knight.Health = Math.Min(balance.returnHealth, balance.Health(knight.Type));
+            knight.Health = Math.Min(balance.returnHealth, MaxHealth(knight));
             knight.PetrifiedTurns = 0;
             Units.Add(destination.Value, knight);
             events.Add((ResolutionEvent.Returned, destination.Value));

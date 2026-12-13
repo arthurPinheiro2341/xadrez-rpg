@@ -71,6 +71,18 @@ MonoBehaviour:
     exposure: 15
   income: 1
   maxGold: 10
+  health: 03000000070000000600000005000000080000000f000000i
+  damage: 020000000400000003000000030000000500000002000000i
+  evolutionCost: 030000000300000004000000030000000500000000000000i
+  shieldBearerCost: 3
+  shieldCapacity: 3
+  lancerCost: 3
+  lancerDamage: 2
+  lancerRange: 2
+  lightShieldBearerSprite: {fileID: 21300000, guid: f31f1f2f1d5c5c54190d693c3437bdca, type: 3}
+  darkShieldBearerSprite: {fileID: 21300000, guid: aaf7e5ea85438a842a773eb056b33176, type: 3}
+  lightLancerSprite: {fileID: 21300000, guid: b4e67e47ff2f49a69f8ccedb230813bb, type: 3}
+  darkLancerSprite: {fileID: 21300000, guid: 6a0254c4a13142eab1e2707acc1a85fc, type: 3}
   necromancerCost: 3
   reviveRange: 2
   reviveHealth: 1
@@ -82,31 +94,57 @@ MonoBehaviour:
   returnUses: 1
   medusaCost: 5
   petrifyRange: 2
-  petrifyTurns: 1
+  petrifyTurns: 2
   petrifyUses: 1
-  health: 03000000070000000600000005000000080000000f000000i
-  damage: 010000000400000003000000030000000500000002000000i
-  evolutionCost: 030000000300000004000000030000000500000000000000i
   healAmount: 3
   healRange: 2
   catapultRange: 2
-  catapultDamage: 1
+  catapultDamage: 3
   valkyrieBonusMoves: 1
-  valkyrieDamage: 3
+  slashDamage: 2
+  trojanCount: 2
+  cavaleiro:
+    maxHealth: 5
+    attack: 3
+  escudeiro:
+    maxHealth: 5
+    attack: 2
+  lanceiro:
+    maxHealth: 4
+    attack: 4
+  catapulta:
+    maxHealth: 8
+    attack: 5
+  muralha:
+    maxHealth: 10
+    attack: 4
+  troia:
+    maxHealth: 7
+    attack: 3
+  esqueleto:
+    maxHealth: 7
+    attack: 4
+  curandeiro:
+    maxHealth: 7
+    attack: 3
+  necromante:
+    maxHealth: 6
+    attack: 4
+  valkiria:
+    maxHealth: 9
+    attack: 4
+  medusa:
+    maxHealth: 10
+    attack: 5
+  initialSeconds: 420
+  incrementSeconds: 3
+  lowTimeSeconds: 30
+  botReserveMs: 200
   actionPreviewDuration: 0.7
   actionResultDuration: 0.8
   botDelay: 0.65
   jumpDuration: 0.35
   jumpHeight: 45
-  shieldBearerCost: 3
-  shieldCapacity: 2
-  lancerCost: 3
-  lancerDamage: 2
-  lancerRange: 2
-  lightShieldBearerSprite: {fileID: 21300000, guid: f31f1f2f1d5c5c54190d693c3437bdca, type: 3}
-  darkShieldBearerSprite: {fileID: 21300000, guid: aaf7e5ea85438a842a773eb056b33176, type: 3}
-  lightLancerSprite: {fileID: 21300000, guid: b4e67e47ff2f49a69f8ccedb230813bb, type: 3}
-  darkLancerSprite: {fileID: 21300000, guid: 6a0254c4a13142eab1e2707acc1a85fc, type: 3}
   healthTransitionDuration: 0.35
   healthHoldDuration: 0.45
   healthColor: {r: 0.35, g: 0.88, b: 0.37, a: 1}

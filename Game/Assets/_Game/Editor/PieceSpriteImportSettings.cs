@@ -38,11 +38,17 @@ namespace XadrezRpg.Editor
             importer.spritePixelsPerUnit = 100f;
             importer.alphaSource = TextureImporterAlphaSource.FromInput;
             importer.alphaIsTransparency = true;
-            importer.mipmapEnabled = false;
+            // The Canvas often draws a 500 px piece in 30–60 px. Prefilter the
+            // artwork at import and blend adjacent levels as the board rotates.
+            bool piece = IsPiecePng(importer.assetPath);
+            importer.mipmapEnabled = piece;
+            if (piece)
+            {
+                importer.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
+                importer.mipMapBias = -0.2f;
+            }
             importer.npotScale = TextureImporterNPOTScale.None;
-            // The source artwork is much larger than its on-board display size.
-            // Bilinear filtering keeps diagonal and curved edges smooth when Unity downsamples it.
-            importer.filterMode = FilterMode.Bilinear;
+            importer.filterMode = piece ? FilterMode.Trilinear : FilterMode.Bilinear;
             importer.wrapMode = TextureWrapMode.Clamp;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.crunchedCompression = false;

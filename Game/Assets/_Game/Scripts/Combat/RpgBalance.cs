@@ -17,10 +17,10 @@ namespace XadrezRpg.Combat
         [Min(0)] public int income = 1;
         [Min(1)] public int maxGold = 10;
         public int[] health = { 3, 7, 6, 5, 8, 15 };
-        public int[] damage = { 1, 4, 3, 3, 5, 2 };
+        public int[] damage = { 2, 4, 3, 3, 5, 2 };
         public int[] evolutionCost = { 3, 3, 4, 3, 5, 0 };
         [Min(0)] public int shieldBearerCost = 3;
-        [Min(1)] public int shieldCapacity = 2;
+        [Min(1)] public int shieldCapacity = 3;
         [Min(0)] public int lancerCost = 3;
         [Min(1)] public int lancerDamage = 2;
         [Range(1, 2)] public int lancerRange = 2;
@@ -45,9 +45,52 @@ namespace XadrezRpg.Combat
         public int healAmount = 3;
         public int healRange = 2;
         public int catapultRange = 2;
-        public int catapultDamage = 1;
+        public int catapultDamage = 3;
         public int valkyrieBonusMoves = 1;
-        public int valkyrieDamage = 3;
+        [Min(1)] public int slashDamage = 2;
+        [Range(0, 2)] public int trojanCount = 2;
+
+        [System.Serializable]
+        public sealed class ClassStats
+        {
+            [Min(1)] public int maxHealth, attack;
+            public ClassStats(int life, int damage) { maxHealth = life; attack = damage; }
+        }
+
+        [Header("Classes • vida máxima e ataque comum")]
+        public ClassStats cavaleiro = new(5, 3);
+        public ClassStats escudeiro = new(5, 2);
+        public ClassStats lanceiro = new(4, 4);
+        public ClassStats catapulta = new(8, 5);
+        public ClassStats muralha = new(10, 4);
+        public ClassStats troia = new(7, 3);
+        public ClassStats esqueleto = new(7, 4);
+        public ClassStats curandeiro = new(7, 3);
+        public ClassStats necromante = new(6, 4);
+        public ClassStats valkiria = new(9, 4);
+        public ClassStats medusa = new(10, 5);
+
+        private ClassStats Stats(PieceType type, RpgEvolution evolution) => (type, evolution) switch
+        {
+            (PieceType.Pawn, RpgEvolution.Standard) => cavaleiro,
+            (PieceType.Pawn, RpgEvolution.ShieldBearer) => escudeiro,
+            (PieceType.Pawn, RpgEvolution.Lancer) => lanceiro,
+            (PieceType.Rook, RpgEvolution.Standard) => catapulta,
+            (PieceType.Rook, RpgEvolution.Wall) => muralha,
+            (PieceType.Knight, RpgEvolution.Standard) => troia,
+            (PieceType.Knight, RpgEvolution.Skeleton) => esqueleto,
+            (PieceType.Bishop, RpgEvolution.Standard) => curandeiro,
+            (PieceType.Bishop, RpgEvolution.Necromancer) => necromante,
+            (PieceType.Queen, RpgEvolution.Standard) => valkiria,
+            (PieceType.Queen, RpgEvolution.Medusa) => medusa,
+            _ => null
+        };
+
+        [Header("Relógio • segundos")]
+        [Min(1)] public int initialSeconds = 420;
+        [Min(0)] public int incrementSeconds = 3;
+        [Min(1)] public int lowTimeSeconds = 30;
+        [Min(0)] public int botReserveMs = 200;
         public float actionPreviewDuration = 0.7f;
         public float actionResultDuration = 0.8f;
         public float botDelay = 0.65f;
@@ -85,10 +128,13 @@ namespace XadrezRpg.Combat
         int IRpgRules.catapultRange => catapultRange;
         int IRpgRules.catapultDamage => catapultDamage;
         int IRpgRules.valkyrieBonusMoves => valkyrieBonusMoves;
-        int IRpgRules.valkyrieDamage => valkyrieDamage;
+        int IRpgRules.slashDamage => slashDamage;
+        int IRpgRules.trojanCount => System.Math.Clamp(trojanCount, 0, 2);
 
-        public int Health(PieceType type) => health[(int)type];
-        public int Damage(PieceType type) => damage[(int)type];
+        public int Health(PieceType type, RpgEvolution evolution = RpgEvolution.None) =>
+            Stats(type, evolution)?.maxHealth ?? health[(int)type];
+        public int Damage(PieceType type, RpgEvolution evolution = RpgEvolution.None) =>
+            Stats(type, evolution)?.attack ?? damage[(int)type];
         public int Cost(PieceType type) => evolutionCost[(int)type];
         public int Cost(PieceType type, RpgEvolution evolution) => evolution switch
         {

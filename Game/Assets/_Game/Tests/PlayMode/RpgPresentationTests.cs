@@ -153,11 +153,11 @@ namespace XadrezRpg.Tests.PlayMode
             Assert.That(stoneView == null || !stoneView.gameObject.activeSelf, Is.True);
             var fill = (RectTransform)impact.Find("Vida/Preenchimento");
             Assert.That(fill.sizeDelta.x, Is.GreaterThan(64f * 2 / 3).And.LessThanOrEqualTo(64f));
-            Assert.That(defender.Health, Is.EqualTo(2));
+            Assert.That(defender.Health, Is.Zero);
             yield return Until(() => fill.sizeDelta.x < 63f);
             Assert.That(match.Turn, Is.EqualTo(PieceColor.Light));
             yield return Until(() => match.Turn == PieceColor.Dark);
-            Assert.That(defender.Health, Is.EqualTo(2));
+            Assert.That(defender.Health, Is.Zero);
             Assert.That(Views[from].transform.position, Is.EqualTo(start));
         }
 
@@ -228,6 +228,25 @@ namespace XadrezRpg.Tests.PlayMode
             board.SelectionChanged += coordinate => clicked = coordinate;
             ExecuteEvents.Execute(hits[0].gameObject, eventData, ExecuteEvents.pointerClickHandler);
             Assert.That(clicked, Is.EqualTo(at));
+        }
+        [UnityTest]
+        public IEnumerator PassantBarAppearsOnVictimAndAttackerReturns()
+        {
+            var origin = At(4,4);
+            var victim = At(3,4);
+            var attacker = SetUnit(origin,PieceType.Pawn,PieceColor.Light);
+            SetUnit(At(3,6),PieceType.Pawn,PieceColor.Dark);
+            Assert.That(match.Execute(new RpgAction(At(0,0),At(0,1))), Is.True);
+            Assert.That(match.Execute(new RpgAction(At(3,6),victim)), Is.True);
+            Render();
+            Resolve(new RpgAction(origin,At(3,5)));
+            yield return Until(() => match.IsResolving);
+            Assert.That(Overlay.Find("Impacto em " + victim), Is.Not.Null);
+            Assert.That(Overlay.Find("Impacto em d6"), Is.Null);
+            yield return Until(() => match.Turn == PieceColor.Dark);
+            Assert.That(match.Units[origin], Is.SameAs(attacker));
+            Assert.That(match.Units[victim].Health, Is.EqualTo(1));
+            Assert.That(Views[origin].Coordinate, Is.EqualTo(origin));
         }
     }
 }

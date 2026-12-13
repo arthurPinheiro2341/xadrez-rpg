@@ -11,7 +11,7 @@ import numpy as np
 
 SR = 44100
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'Game/Assets/_Game/Audio'
+OUT = ROOT / 'Art/Audio/Legado'
 RNG = np.random.default_rng(2341)
 
 

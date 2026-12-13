@@ -15,34 +15,253 @@ MonoBehaviour:
   hall: {fileID: 21300000, guid: b831707bff9d4dae8ef604e813ef869e, type: 3}
   terrace: {fileID: 21300000, guid: 957ecc0601ed4339b4844e4392ef45e1, type: 3}
   litMaterial: {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
-  menuMusic: {fileID: 8300000, guid: c6fe83fe53babcb44b38445bcb3bc4a3, type: 3}
-  matchMusic: {fileID: 8300000, guid: b1698654d420cec4283dfd4116bc1f9d, type: 3}
-  landing:
-  - {fileID: 8300000, guid: 81a361bf68d93fc498c26cebc3c6be73, type: 3}
-  - {fileID: 8300000, guid: fe06963040a401d49b20aef90ad558fb, type: 3}
-  - {fileID: 8300000, guid: fc1d155c39e4bee43886a41a232d86a5, type: 3}
-  attack:
-  - {fileID: 8300000, guid: b0d528b87333e344d8447a811525ad82, type: 3}
-  - {fileID: 8300000, guid: deace3e7dac69ca4eb1bc46c805f781e, type: 3}
-  - {fileID: 8300000, guid: d10feeaac758b60439f4dc08bcd0abee, type: 3}
+  menuMusic: {fileID: 8300000, guid: b297572177c342ea916985355c1b729b, type: 3}
+  matchMusic: {fileID: 8300000, guid: 9abb4930c8114963996d62072e5e7d8e, type: 3}
+  musicGain: 0.58
+  effectsGain: 0.62
+  fadeSeconds: 0.8
+  cues:
+  - cue: 0
+    takes:
+    - clip: {fileID: 8300000, guid: 58bff99a30d14b8abdfbd3d7f998da8c, type: 3}
+      contact: 0
+  - cue: 1
+    takes:
+    - clip: {fileID: 8300000, guid: db74eab40e904f6ba4388b522659b62a, type: 3}
+      contact: 0
+  - cue: 2
+    takes:
+    - clip: {fileID: 8300000, guid: 9163e4400059430dbe4c45dd67ae9e32, type: 3}
+      contact: 0
+  - cue: 3
+    takes:
+    - clip: {fileID: 8300000, guid: c32c6c7276fd4a7d9190b938342f0c9a, type: 3}
+      contact: 0
+  - cue: 4
+    takes:
+    - clip: {fileID: 8300000, guid: 8507048180f846efb9e9655492a1d58e, type: 3}
+      contact: 5520
+  - cue: 5
+    takes:
+    - clip: {fileID: 8300000, guid: c5bce8a62b4843b1959ba83df3879e0e, type: 3}
+      contact: 4656
+  - cue: 6
+    takes:
+    - clip: {fileID: 8300000, guid: 339e9ab5c8da4613b5a260a0755e9ce3, type: 3}
+      contact: 3248
+  - cue: 7
+    takes:
+    - clip: {fileID: 8300000, guid: a2e6d4f23d28484d9fb53180c4d850b4, type: 3}
+      contact: 0
+  - cue: 8
+    takes:
+    - clip: {fileID: 8300000, guid: 7eb231e8f37c450d815190f623b4ab67, type: 3}
+      contact: 4737
+  - cue: 9
+    takes:
+    - clip: {fileID: 8300000, guid: 2abeff20fc1e4538906ebfdb771000a2, type: 3}
+      contact: 3865
+  - cue: 10
+    takes:
+    - clip: {fileID: 8300000, guid: 5c01d950350e41399f7b86d09c6294f4, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 21782b52d578428f992913bfdb56bc4e, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 7d585c5aca5e4f729f94d59fb2294603, type: 3}
+      contact: 0
+  - cue: 11
+    takes:
+    - clip: {fileID: 8300000, guid: 35f541e72e0e4aab9619ee126cf2ee62, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 30d0e15bcbdf46f9b385e7b5566a0e87, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: e17f3377ea5b4a0fb07670ae185521db, type: 3}
+      contact: 0
+  - cue: 12
+    takes:
+    - clip: {fileID: 8300000, guid: ee3d2912d2f949ed894639c34a97a56a, type: 3}
+      contact: 2925
+    - clip: {fileID: 8300000, guid: a9175e752aeb49449f1a689540d080ea, type: 3}
+      contact: 2490
+    - clip: {fileID: 8300000, guid: 59617abfc8d84d4497757385cfad8b34, type: 3}
+      contact: 3270
+  - cue: 13
+    takes:
+    - clip: {fileID: 8300000, guid: 56bda92f5bda4df5b3680770d2caad28, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: b43310eabd554e55acc1213d3f20a93f, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: a9c4d4b8641f4ee9b35bf38b2069620f, type: 3}
+      contact: 0
+  - cue: 14
+    takes:
+    - clip: {fileID: 8300000, guid: 62d0103faeb943beb7e9a94a500e6898, type: 3}
+      contact: 0
+  - cue: 15
+    takes:
+    - clip: {fileID: 8300000, guid: c1c7885ff5a14ff2a28f7fddef097693, type: 3}
+      contact: 28928
+  - cue: 16
+    takes:
+    - clip: {fileID: 8300000, guid: 190c52f20157426093c090df95b78f86, type: 3}
+      contact: 5551
+    - clip: {fileID: 8300000, guid: 4deb68f7605647bdb5bc65f8391524ab, type: 3}
+      contact: 5122
+    - clip: {fileID: 8300000, guid: f65a918030aa4253af1422122e120f1d, type: 3}
+      contact: 5922
+  - cue: 17
+    takes:
+    - clip: {fileID: 8300000, guid: 20460b1fe39c476ebd7ec2695ef2f145, type: 3}
+      contact: 2928
+  - cue: 18
+    takes:
+    - clip: {fileID: 8300000, guid: 21a01f4d7d36445790b7961362d5bde4, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 8c78a35ac451411ab8ee6416531a40e9, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 1ad621c1c0464cf496942771d538015c, type: 3}
+      contact: 0
+  - cue: 19
+    takes:
+    - clip: {fileID: 8300000, guid: 9b6392b8c7544fadb55d7e49ec215b26, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 8935dca3d5e049859b4886915df56286, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 74006c2da2464c7bbe90e06f24a2d84d, type: 3}
+      contact: 0
+  - cue: 20
+    takes:
+    - clip: {fileID: 8300000, guid: 1c1e46dc906e40949d13caea3157ffe9, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 35c8e20ce0744f72be079851a7177437, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 02afcadfdce34772965b7dd51caba10a, type: 3}
+      contact: 0
+  - cue: 21
+    takes:
+    - clip: {fileID: 8300000, guid: b051a1c9dee64725b455fc078e9c5500, type: 3}
+      contact: 11929
+  - cue: 22
+    takes:
+    - clip: {fileID: 8300000, guid: 852f64f7ebd348ef9f321b7b6e4fbe7b, type: 3}
+      contact: 18841
+  - cue: 23
+    takes:
+    - clip: {fileID: 8300000, guid: 206c10f983c34b33a169bacbfa09ca3e, type: 3}
+      contact: 18044
+  - cue: 24
+    takes:
+    - clip: {fileID: 8300000, guid: 12bf4617cfbe427cb623b6d416ff2415, type: 3}
+      contact: 9168
+  - cue: 25
+    takes:
+    - clip: {fileID: 8300000, guid: 345003089ddd41768df257e086fee95b, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: a174c7c8162440f69c0f7479835180fb, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 28ff0ec68cff47259dc66d997a26040c, type: 3}
+      contact: 0
+  - cue: 26
+    takes:
+    - clip: {fileID: 8300000, guid: b7c1e3ae7d0d45228d4a11e7811d5b95, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: f66f5782c11941fcab0b4f740e998e63, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 7f2fac86ff3a4b959abf01526eb57971, type: 3}
+      contact: 0
+  - cue: 27
+    takes:
+    - clip: {fileID: 8300000, guid: 78dc5b267dd14f2f8a6f5165be09d512, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: 735541669fee49b38b72fcdf68f3fcaa, type: 3}
+      contact: 0
+    - clip: {fileID: 8300000, guid: bcc074d3017343c2ab000647516aa299, type: 3}
+      contact: 0
+  - cue: 28
+    takes:
+    - clip: {fileID: 8300000, guid: 9219460aa35d4a13bfc7e4fb8642a617, type: 3}
+      contact: 13632
+  - cue: 29
+    takes:
+    - clip: {fileID: 8300000, guid: 6183a244f8554d65b080e79dcf2c8d72, type: 3}
+      contact: 10752
+  - cue: 30
+    takes:
+    - clip: {fileID: 8300000, guid: 2355b4255512431e87facafe46163e42, type: 3}
+      contact: 4635
+    - clip: {fileID: 8300000, guid: 2e1a1c1305dd4c7da51d12569debc8bc, type: 3}
+      contact: 4900
+    - clip: {fileID: 8300000, guid: c9b69ade54fa408186e062989170a57f, type: 3}
+      contact: 4269
+  - cue: 31
+    takes:
+    - clip: {fileID: 8300000, guid: bc9747425e0c42699f88845a172831ac, type: 3}
+      contact: 3216
+  - cue: 32
+    takes:
+    - clip: {fileID: 8300000, guid: 86c47089a0d34911aa348adab8654fa2, type: 3}
+      contact: 17136
+  - cue: 33
+    takes:
+    - clip: {fileID: 8300000, guid: 01effc54d64340078aa497cf500dc2c1, type: 3}
+      contact: 0
+  - cue: 34
+    takes:
+    - clip: {fileID: 8300000, guid: 0cc2b456c78d4b748879a25e3e5442cc, type: 3}
+      contact: 0
+  - cue: 35
+    takes:
+    - clip: {fileID: 8300000, guid: df3f8195456149ecae74fb493869dca9, type: 3}
+      contact: 0
+  - cue: 36
+    takes:
+    - clip: {fileID: 8300000, guid: 0babb50a0c9d401cb2ce526687f434ae, type: 3}
+      contact: 0
+  - cue: 37
+    takes:
+    - clip: {fileID: 8300000, guid: 396375f5d8904cebbf940682d229e4e1, type: 3}
+      contact: 0
   ambient: {r: 0.98, g: 0.995, b: 1, a: 1}
   ambientIntensity: 0.97
   sunlight: {r: 1, g: 0.9, b: 0.69, a: 1}
   sunlightIntensity: 0.14
   sunRadius: 8
   window: {x: -0.37, y: 0.44}
+  boardTurnDuration: 0.3
+  buttonLift: 2.5
+  buttonTransition: 0.11
+  mainBackground: {fileID: 21300000, guid: dd8cf2f031f443a49f2c1bb1c6787d9b, type: 3}
+  pausePanel: {fileID: 21300000, guid: 7c552774fb5649c998a95e11e5ce2a93, type: 3}
+  confirmationPanel: {fileID: 21300000, guid: aeb4938164e84d7a8f1f00cea2cb2415, type: 3}
+  victoryPanel: {fileID: 21300000, guid: 605a3fca19d2411bacdb65c4dfa4f373, type: 3}
+  defeatPanel: {fileID: 21300000, guid: e034801d13694d3796f053c805cc98e5, type: 3}
+  historyFrame: {fileID: 21300000, guid: e0386d1163b84bd38dba7f9f4ef98bf6, type: 3}
+  tooltipFrame: {fileID: 21300000, guid: edeb1826dae54b25839048d75989971a, type: 3}
+  buttonFace: {fileID: 21300000, guid: 4151013a5c4b4e1384a0f4e9e34a4a7c, type: 3}
+  buttonHover: {fileID: 21300000, guid: 0e649456daaa48c2a2e5b4e36f87a640, type: 3}
+  buttonPressed: {fileID: 21300000, guid: c5b5673163344b4099fae9d7f713225d, type: 3}
+  buttonDisabled: {fileID: 21300000, guid: 1c69f9ad207f478184f6f072dbf92080, type: 3}
+  pauseIcon: {fileID: 21300000, guid: 864ebf76bea942c3b1c895d5776750f5, type: 3}
+  historyIcon: {fileID: 21300000, guid: 5c27a78484e24687b1ef597d8eca888a, type: 3}
+  settingsIcon: {fileID: 21300000, guid: 3a8d056e9cbd44ff9c09837e2c80748f, type: 3}
+  continueIcon: {fileID: 21300000, guid: 6490b9e2320e408da8819d5a787de2b3, type: 3}
+  restartIcon: {fileID: 21300000, guid: 1fb87a073b5440f9be0558a89872f028, type: 3}
+  backIcon: {fileID: 21300000, guid: fd81c734eef441979dd2f27eccd0e3bb, type: 3}
+  historyRail: {fileID: 21300000, guid: f3bb92c0c920475d9a4d4dd045a2082c, type: 3}
+  historyThumb: {fileID: 21300000, guid: d4cdd75915194ceeb8004ca4749ba82c, type: 3}
   sceneryZoom: 0.94
   cropBias: -0.68
-  boardHeight: 0.55
+  boardHeight: 0.596
   boardOffset: {x: 0, y: 0.055}
   scoreCenterY: 0.096
   walletOffset: 0.205
   handDuration: 0.19
-  hoverLift: 16
+  hoverLift: 4
   cardWidth: 186
+  cardPreviewWidth: 250
   fanAngle: 4
   overlap: 0.04
-  hoverZoom: 1.14
+  hoverZoom: 1.045
   coinDiameter: 0.30
   messageSeconds: 3
   cardHighlight: {fileID: 2800000, guid: c4933d8a2b3b6144481d91357a48750c, type: 3}

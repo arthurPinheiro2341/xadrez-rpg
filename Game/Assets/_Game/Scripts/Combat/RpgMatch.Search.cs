@@ -37,6 +37,9 @@ namespace XadrezRpg.Combat
         internal void ResetFrom(RpgMatch source)
         {
             Turn = source.Turn;
+            EnPassantTarget = source.EnPassantTarget;
+            vulnerable = null;
+            TimedOut = source.TimedOut;
             Winner = source.Winner;
             TurnNumber = source.TurnNumber;
             Purchased = source.Purchased;
@@ -61,6 +64,8 @@ namespace XadrezRpg.Combat
                 unit.Type = other.Type;
                 unit.Color = other.Color;
                 unit.Health = other.Health;
+                unit.CastleEligible = other.CastleEligible;
+                if (ReferenceEquals(other, source.vulnerable)) vulnerable = unit;
                 unit.Shield = other.Shield;
                 unit.Evolution = other.Evolution;
                 unit.UsesLeft = other.UsesLeft;
@@ -89,6 +94,8 @@ namespace XadrezRpg.Combat
             key = Add(key, Winner.HasValue ? (int)Winner.Value : -1);
             key = Add(key, (Purchased ? 1 : 0) | (resolving ? 2 : 0) | (extraAction ? 4 : 0));
             key = Add(key, bonusMoves);
+            key = Add(key, EnPassantTarget?.ToDisplayIndex() ?? -1);
+            key = Add(key, TimedOut ? 1 : 0);
             key = Add(key, bonusPiece?.ToDisplayIndex() ?? -1);
             for (int i = 0; i < 2; i++)
             {
@@ -104,6 +111,7 @@ namespace XadrezRpg.Combat
                 h = Add(h, (int)unit.Color);
                 h = Add(h, (int)unit.Evolution);
                 h = Add(h, unit.Health);
+                h = Add(h, (unit.CastleEligible ? 1 : 0) | (ReferenceEquals(unit, vulnerable) ? 2 : 0));
                 h = Add(h, unit.Shield);
                 h = Add(h, unit.PetrifiedTurns);
                 h = Add(h, unit.UsesLeft);

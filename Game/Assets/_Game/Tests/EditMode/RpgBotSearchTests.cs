@@ -120,9 +120,10 @@ namespace XadrezRpg.Tests.EditMode
         [Test]
         public void SavesGoldWhenUpgradeHasNoUsefulTarget()
         {
-            Add(3,1,PieceType.Pawn);
+            // The pawn can promote immediately. Buying before promotion loses the class for no gain.
+            Add(3,6,PieceType.Pawn);
             m.Coins[0] = 3;
-            Assert.That(m.CanEvolve(At(3,1)), Is.True);
+            Assert.That(m.CanEvolve(At(3,6)), Is.True);
             var plan = Think(RpgDifficulty.Hard,2).Plan.Value;
             Assert.That(plan.Purchase.HasValue, Is.False);
             Play(plan);
@@ -155,11 +156,12 @@ namespace XadrezRpg.Tests.EditMode
             Think(RpgDifficulty.Medium,2);
             Assert.That(copy.PositionKey(), Is.EqualTo(m.PositionKey()));
             Assert.That(copy.Execute(new RpgAction(At(2,2),At(2,5))), Is.True);
-            var evt = copy.Events.Single(e => e.kind == kind);
+            Assert.That(copy.Events.Count(e => e.kind == kind), Is.EqualTo(kind == ResolutionEvent.Summoned ? 2 : 1));
+            var evt = copy.Events.First(e => e.kind == kind);
             Assert.That(evt.at, Is.Not.EqualTo(At(2,5)));
             Assert.That(copy.Units[evt.at].Color, Is.EqualTo(PieceColor.Dark));
             Assert.That(m.Events, Is.Empty);
-            Assert.That(m.Units[At(2,5)].Health, Is.EqualTo(1));
+            Assert.That(m.Units[At(2,5)].Health, Is.EqualTo(2));
         }
 
         [Test]
@@ -172,7 +174,7 @@ namespace XadrezRpg.Tests.EditMode
             cfg.shieldCapacity = 7;
             cfg.shieldBearerCost = 4;
             Assert.That(copy.Evolve(new RpgPurchase(at,RpgEvolution.ShieldBearer)), Is.True);
-            Assert.That(copy.Units[at].Shield, Is.EqualTo(2));
+            Assert.That(copy.Units[at].Shield, Is.EqualTo(3));
             Assert.That(copy.Coins[0], Is.EqualTo(1));
             Assert.That(m.Units[at].Shield, Is.Zero);
             Assert.That(m.Purchased, Is.False);

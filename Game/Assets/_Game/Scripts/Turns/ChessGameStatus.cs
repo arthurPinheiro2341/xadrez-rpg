@@ -4,6 +4,7 @@ namespace XadrezRpg.Turns
     {
         Active,
         Checkmate,
-        Stalemate
+        Stalemate,
+        Timeout
     }
 }

@@ -3,12 +3,13 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using XadrezRpg.Pieces;
 
 namespace XadrezRpg.Combat
 {
-    public sealed class HallMenu : MonoBehaviour
+    public sealed partial class HallMenu : MonoBehaviour
     {
-        enum Page { Home, Playing, Pause, Settings, Restart, Leave }
+        enum Page { Home, Playing, Pause, Settings, Restart, Leave, Result, NewGame, ClockSetup, Lesson }
         Page page, previous;
         static int nextMode = -1;
         int mode;
@@ -28,7 +29,75 @@ namespace XadrezRpg.Combat
         Camera sceneCamera;
         Action<int> begin;
         public HallSettings Art { get; private set; }
-        public bool Playing => page == Page.Playing;
+        public bool Playing => page == Page.Playing && !leaving;
+        public MatchClock Clock { get; private set; }
+        private Action<PieceColor> timeout;
+        private int lowSeconds;
+
+        internal void StartClock(RpgBalance config, Action<PieceColor> onExpired)
+        {
+            lowSeconds = config.lowTimeSeconds;
+            timeout = onExpired;
+            Clock = new MatchClock(Time.realtimeSinceStartupAsDouble, matchClock.Minutes * 60, matchClock.Bonus, matchClock.Unlimited);
+            Sound(HallCue.Turno_Inicio);
+        }
+
+        private void CheckTimeout()
+        {
+            if (Clock?.Expired is not PieceColor side || timeout == null) return;
+            var callback = timeout;
+            timeout = null;
+            callback(side);
+        }
+
+        internal bool BeginResolution(PieceColor side)
+        {
+            bool accepted = Playing && Clock.TryBegin(Time.realtimeSinceStartupAsDouble, side);
+            CheckTimeout();
+            return accepted;
+        }
+
+        internal void EndResolution(PieceColor side, bool ended = false)
+        {
+            bool changed = Clock.Resolving && Clock.Active != side;
+            Clock.Complete(Time.realtimeSinceStartupAsDouble, side, ended);
+            if (changed && Clock.CanAct) Sound(HallCue.Turno_Inicio, gain: .62f);
+        }
+
+        private void DrawClock(PieceColor side)
+        {
+            if (Event.current.type != EventType.Repaint || Clock == null) return;
+            bool light = side == PieceColor.Light;
+            Rect slot = ScoreSlot(light ? -1 : 1);
+            bool active = Clock.Active == side && !Clock.Finished;
+            int seconds = (int)Math.Ceiling(Clock.Remaining(side));
+            bool low = !Clock.Unlimited && seconds <= lowSeconds;
+            Color ink = low ? new Color32(255, 122, 100, 255) :
+                active ? new Color32(255, 220, 96, 255) : new Color32(234, 222, 207, 255);
+            var style = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter, padding = new RectOffset(),
+                fontStyle = FontStyle.Bold, wordWrap = false
+            };
+            if (mode == 2)
+            {
+                style.fontSize = Mathf.RoundToInt(slot.height * .29f);
+                style.normal.textColor = Color.white;
+                GUI.Label(new Rect(slot.x, slot.y, slot.width, slot.height * .43f), light ? "Claras" : "Escuras", style);
+            }
+            else slot.width -= slot.height * .83f + slot.width * .025f;
+            var face = new Rect(slot.x, slot.y + slot.height * .42f, slot.width, slot.height * .55f);
+            style.fontSize = Mathf.RoundToInt(Mathf.Min(slot.height * .43f, face.width * (Clock.Unlimited ? .17f : .27f)));
+            style.normal.textColor = ink;
+            GUI.Label(face, Clock.Unlimited ? "Sem limite" : $"{seconds / 60:00}:{seconds % 60:00}", style);
+            if (active)
+            {
+                var prior = GUI.color;
+                GUI.color = ink;
+                GUI.DrawTexture(new Rect(face.x + face.width * .2f, face.yMax - 1, face.width * .6f, 2), Texture2D.whiteTexture);
+                GUI.color = prior;
+            }
+        }
 
         public void Open(Canvas ui, RectTransform boardFrame, Action<int> start)
         {
@@ -61,6 +130,11 @@ namespace XadrezRpg.Combat
             gameTrack = Track(Art.matchMusic);
             sounds = gameObject.AddComponent<AudioSource>();
             sounds.playOnAwake = false;
+            proposed = RpgController.Difficulty;
+            var grid = frame.GetComponentInChildren<XadrezRpg.Board.BoardView>();
+            if (grid) grid.PointerBlocked = point => !Playing || OverHistory(new Vector2(point.x, Screen.height - point.y));
+            CacheOriginalSprites(grid);
+            ReadTimeControl();
             SetPage(Page.Home);
             reveal = 1;
             if (nextMode >= 0) { int requested = nextMode; nextMode = -1; StartMatch(requested); }
@@ -102,6 +176,7 @@ namespace XadrezRpg.Combat
 
         void OnDestroy()
         {
+            if (lesson) DestroyLesson();
             Time.timeScale = 1;
             if (table) Destroy(table);
             if (terrace) Destroy(terrace.gameObject);
@@ -129,19 +204,33 @@ namespace XadrezRpg.Combat
         void SetPage(Page value)
         {
             if (value != Page.Playing) GetComponent<RpgController>()?.CancelCard();
+            var before = page;
+            Clock?.Pause(Time.realtimeSinceStartupAsDouble, value != Page.Playing);
+            CheckTimeout();
+            if (before != page && page == Page.Result) return; // Timeout wins over a simultaneous pause.
             page = value;
-            hoverLabel = null;
-            canvas.enabled = Playing || InMatch;
+            PauseVoices(page != Page.Playing && page != Page.Result);
+            ResetButtons();
+            canvas.enabled = InMatch && page != Page.Result && page != Page.NewGame && page != Page.Lesson && page != Page.ClockSetup;
             raycaster.enabled = Playing;
             var events = UnityEngine.EventSystems.EventSystem.current;
             if (events) { events.SetSelectedGameObject(null); events.sendNavigationEvents = Playing; }
-            Time.timeScale = InMatch && !Playing ? 0 : 1;
+            Time.timeScale = (InMatch && !Playing) || page == Page.Lesson ? 0 : 1;
         }
 
-        bool InMatch => page != Page.Home && !(page == Page.Settings && previous == Page.Home);
+        bool InMatch => page switch
+        {
+            Page.Home => false, Page.Settings => previous != Page.Home,
+            Page.NewGame => Clock != null, Page.ClockSetup => clockReturn == Page.NewGame && Clock != null, Page.Lesson => lessonReturn != Page.Home,
+            _ => true
+        };
 
         void StartMatch(int choice)
         {
+            history.Clear();
+            HistoryOpen = false;
+            historyScroll = Vector2.zero;
+            matchClock = selectedClock;
             mode = choice;
             SetPage(Page.Playing);
             begin(choice);
@@ -151,9 +240,12 @@ namespace XadrezRpg.Combat
         void Update()
         {
             if (!Art) return;
+            Clock?.Tick(Time.realtimeSinceStartupAsDouble);
+            CheckTimeout();
             Fade(menuTrack, !leaving && !InMatch);
             Fade(gameTrack, !leaving && InMatch);
-            sounds.volume = master * effects;
+            sounds.volume = master * effects * Art.effectsGain;
+            CheckWarning();
             reveal = Mathf.MoveTowards(reveal, leaving ? 1 : 0, Time.unscaledDeltaTime * 5);
         }
 
@@ -208,9 +300,12 @@ namespace XadrezRpg.Combat
             sun.pointLightOuterRadius = Mathf.Max(0.1f, Art.sunRadius * scale);
             sun.transform.localPosition = Vector2.Scale(Art.window,room.sprite.bounds.size);
             // The entire frame, including the BoardView grid, scales as one square.
-            bool classic = mode == 2;
-            float size = Mathf.Min(Screen.width * .96f, Screen.height * Art.boardHeight) / canvas.scaleFactor;
-            frame.localScale = Vector3.one * (size / frame.rect.width);
+            bool classic = mode == 2 && page != Page.Lesson;
+            float lip = scenery.y + .17f * scenery.height;
+            // Always reserve space for a fully raised card. The hand never changes the layout.
+            float bottom = classic ? Screen.height * .86f : Screen.height * .755f;
+            float pixelsWide = Mathf.Min(Screen.width * .94f, Mathf.Min(Screen.height * Art.boardHeight, bottom - lip));
+            float size = pixelsWide / canvas.scaleFactor;
             Vector2 offset = Art.boardOffset;
             if (classic)
             {
@@ -218,129 +313,45 @@ namespace XadrezRpg.Combat
                 if (title) title.anchoredPosition = new Vector2(0, -ScoreSlot(0).center.y / canvas.scaleFactor);
             }
             // Keep the board below the carved lip when the viewport is wider than 16:9.
-            float lip = scenery.y + .165f * scenery.height;
-            offset.y = Mathf.Min(offset.y, .5f - (lip + size * canvas.scaleFactor / 2) / Screen.height);
+            offset.y = Mathf.Clamp(offset.y, .5f - (bottom - pixelsWide/2) / Screen.height,
+                .5f - (lip + pixelsWide/2) / Screen.height);
+            if (lessonFrame)
+            {
+                lessonFrame.anchoredPosition = offset * Screen.height;
+                lessonFrame.localScale = Vector3.one * (pixelsWide / lessonFrame.rect.width);
+                return;
+            }
             frame.anchoredPosition = offset * (Screen.height / canvas.scaleFactor);
+            // Reserve room for the diagonal while turning. Hold the same scale between
+            // 45 and 135 degrees, so the board does not pulse twice during one turn.
+            if (mode == 1)
+            {
+                float angle = Mathf.Abs(Mathf.DeltaAngle(0, frame.localEulerAngles.z));
+                float edge = Mathf.Min(45, Mathf.Min(angle, 180-angle)) * Mathf.Deg2Rad;
+                float available = (.5f - offset.y) * Screen.height - lip;
+                float fit = 2 * available / (Mathf.Sin(edge) + Mathf.Cos(edge));
+                size = Mathf.Min(size, fit / canvas.scaleFactor);
+            }
+            frame.localScale = Vector3.one * (size / frame.rect.width);
         }
 
         void Fade(AudioSource source, bool active)
         {
             if (!source.clip) return;
-            float target = active ? master * music : 0;
+            float target = active ? master * music * Art.musicGain : 0;
             if (target > 0 && !source.isPlaying) source.Play();
-            source.volume = Mathf.MoveTowards(source.volume,target,Time.unscaledDeltaTime * 1.8f);
+            source.volume = Mathf.MoveTowards(source.volume,target,Time.unscaledDeltaTime * Mathf.Max(.05f,master * music * Art.musicGain) / Mathf.Max(.1f, Art.fadeSeconds));
             if (target == 0 && source.volume == 0 && source.isPlaying) source.Stop();
-        }
-
-        public void Sound(AudioClip clip) { if (clip) sounds.PlayOneShot(clip); }
-        public void Sound(AudioClip[] clips)
-        {
-            if (clips != null && clips.Length > 0) Sound(clips[UnityEngine.Random.Range(0,clips.Length)]);
-        }
-
-        public bool Button(string label)
-        {
-            Rect rect = GUILayoutUtility.GetRect(new GUIContent(label),GUI.skin.button,GUILayout.Height(35));
-            return DrawButton(rect,label);
-        }
-
-        public bool DrawButton(Rect rect,string label)
-        {
-            if (Event.current.type == EventType.Repaint)
-            {
-                if (GUI.enabled && rect.Contains(Event.current.mousePosition))
-                {
-                    if (hoverLabel != label) Sound(Art.hover);
-                    hoverLabel = label;
-                }
-                else if (hoverLabel == label) hoverLabel = null;
-            }
-            if (!GUI.Button(rect,label)) return false;
-            Sound(Art.click);
-            return true;
-        }
-
-        void OnGUI()
-        {
-            if (!Art) return;
-            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape)
-            {
-                if (Playing)
-                {
-                    if (GetComponent<RpgController>()?.CancelCard() != true) SetPage(Page.Pause);
-                }
-                else if (page == Page.Pause) SetPage(Page.Playing);
-                else if (page == Page.Settings) SetPage(previous);
-                else if (page == Page.Restart || page == Page.Leave) SetPage(Page.Pause);
-                Event.current.Use();
-            }
-            if (leaving) { Shade(reveal); return; }
-            if (Playing)
-            {
-                if (DrawButton(new Rect(10,10,66,28),"Pausa")) SetPage(Page.Pause);
-                if (reveal > 0) Shade(reveal * 0.5f);
-                return;
-            }
-            Shade(0.58f + 0.4f * reveal);
-            float scale = Mathf.Min(1.3f, Screen.height / 450f, Screen.width / 410f);
-            var matrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
-            GUILayout.BeginArea(new Rect((Screen.width/scale-360)/2,(Screen.height/scale-360)/2,360,360),GUI.skin.window);
-            GUILayout.Label(page == Page.Home ? "Xadrez RPG" : page == Page.Settings ? "Configurações" : "Partida pausada",
-                new GUIStyle(GUI.skin.label) { fontSize = 25, alignment = TextAnchor.MiddleCenter });
-            if (page == Page.Home)
-            {
-                GUILayout.Label("Dificuldade do bot");
-                var chosen = (RpgDifficulty)GUILayout.Toolbar((int)RpgController.Difficulty,new[]{"Fácil","Médio","Difícil"});
-                if (chosen != RpgController.Difficulty) Sound(Art.click);
-                RpgController.Difficulty = chosen;
-                if (Button("Jogar contra o bot")) StartMatch(0);
-                if (Button("RPG local")) StartMatch(1);
-                if (Button("Xadrez clássico local")) StartMatch(2);
-                SettingsButton();
-                if (!Application.isEditor && !Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer && Button("Sair")) Application.Quit();
-            }
-            else if (page == Page.Pause)
-            {
-                if (Button("Continuar")) SetPage(Page.Playing);
-                SettingsButton();
-                if (Button("Reiniciar partida")) SetPage(Page.Restart);
-                if (Button("Voltar ao menu")) SetPage(Page.Leave);
-            }
-            else if (page == Page.Settings)
-            {
-                Volume("Geral","master",ref master);
-                Volume("Música","music",ref music);
-                Volume("Efeitos","effects",ref effects);
-                if (Button("Voltar")) SetPage(previous);
-            }
-            else
-            {
-                GUILayout.Label(page == Page.Restart ? "Reiniciar esta partida?" : "Abandonar esta partida?");
-                if (Button("Cancelar")) SetPage(Page.Pause);
-                if (Button("Confirmar"))
-                {
-                    nextMode = page == Page.Restart ? mode : -1;
-                    StartCoroutine(ChangeScene());
-                }
-            }
-            GUILayout.EndArea();
-            GUI.matrix = matrix;
         }
 
         System.Collections.IEnumerator ChangeScene()
         {
             leaving = true;
+            PauseVoices(true);
+            Clock?.Pause(Time.realtimeSinceStartupAsDouble, true);
             GetComponent<RpgController>()?.CancelSearch();
             yield return new WaitUntil(() => reveal >= 1 && menuTrack.volume == 0 && gameTrack.volume == 0);
             SceneManager.LoadScene(gameObject.scene.name);
-        }
-
-        void SettingsButton()
-        {
-            if (!Button("Configurações")) return;
-            previous = page;
-            SetPage(Page.Settings);
         }
 
         static void Shade(float opacity)
@@ -351,15 +362,6 @@ namespace XadrezRpg.Combat
             GUI.color = original;
         }
 
-        static void Volume(string label,string key,ref float value)
-        {
-            GUILayout.Label(label + "   " + Mathf.RoundToInt(value * 100) + "%");
-            float updated = GUILayout.HorizontalSlider(value,0,1);
-            if (updated == value) return;
-            value = updated;
-            PlayerPrefs.SetFloat("hall." + key,value);
-            PlayerPrefs.Save();
-        }
 
     }
 }

@@ -158,6 +158,14 @@ namespace XadrezRpg.Turns
             return true;
         }
 
+        public bool LoseOnTime(PieceColor player)
+        {
+            if (Status != ChessGameStatus.Active || player != CurrentTurn) return false;
+            Status = ChessGameStatus.Timeout;
+            Winner = Opponent(player);
+            return true;
+        }
+
         public bool IsInCheck(PieceColor color)
         {
             BoardCoordinate? king = FindKing(color);
@@ -328,7 +336,7 @@ namespace XadrezRpg.Turns
                 {
                     CreatePawnDestinationMoves(from, target, promotionRank, true, false, moves);
                 }
-                else if (EnPassantTarget.HasValue && EnPassantTarget.Value == target)
+                else if (targetPiece == null && pawn.Color == CurrentTurn && from.Rank == (direction == 1 ? 4 : 3) && EnPassantTarget == target)
                 {
                     BoardCoordinate capturedPawnCoordinate = new BoardCoordinate(target.File, from.Rank);
                     ChessPiece capturedPawn = GetPiece(capturedPawnCoordinate);

@@ -26,8 +26,8 @@ namespace XadrezRpg.Combat
         private bool bot, busy, skill;
         private BoardCoordinate? selected;
         private BoardCoordinate? lastFrom, lastTo;
-        private bool lastWasAttack;
-        private readonly Queue<string> history = new Queue<string>();
+        private readonly Dictionary<BoardCoordinate, TileHint> markers = new();
+        private readonly Dictionary<BoardCoordinate, RpgAction> aimed = new();
         internal static RpgDifficulty Difficulty = RpgDifficulty.Medium;
         private readonly System.Random botRandom = new System.Random();
         private readonly Dictionary<(PieceColor, PieceType), Sprite> standard = new Dictionary<(PieceColor, PieceType), Sprite>();
@@ -67,7 +67,7 @@ namespace XadrezRpg.Combat
         public void Initialize(BoardView boardView, Text statusText, RpgBalance settings, bool againstBot)
         {
             CancelSearch();
-            hall = GetComponent<HallMenu>();
+            hall = lessonHost ? lessonHost : GetComponent<HallMenu>();
             board = boardView; status = statusText; bot = againstBot;
             balance = settings != null ? settings : Resources.Load<RpgBalance>("RpgBalance");
             if (balance == null) balance = ScriptableObject.CreateInstance<RpgBalance>();
@@ -91,13 +91,31 @@ namespace XadrezRpg.Combat
             }
             BindCardFaces();
             match = new RpgMatch(balance);
-            presentation = new RpgCombatPresentation(board, balance);
-            effects = new BoardVfx(board, presentation.FlightLayer);
+            if (!Demo) hall?.StartClock(balance, OnTimeout);
+            else PrepareLesson();
+            presentation = new RpgCombatPresentation(board, balance, Demo);
+            effects = new BoardVfx(board, presentation.FlightLayer, Demo);
             status.enabled = false;
             var title = board.GetComponentInParent<Canvas>().transform.Find("Title");
             if (title) title.gameObject.SetActive(false);
+            board.CanSelect = () => CanInteract && HumanTurn && !match.IsResolving && !pressing;
             board.SelectionChanged += Click;
+            board.HoverChanged += Preview;
             Render();
+        }
+
+        private void OnTimeout(PieceColor loser)
+        {
+            if (!match.LoseOnTime(loser)) return;
+            CancelSearch();
+            CancelCard();
+            selected = lastFrom = lastTo = null;
+            busy = skill = false;
+            board.ClearMoveHints();
+            status.text = match.Winner == PieceColor.Light ? "Claras venceram por tempo" : "Escuras venceram por tempo";
+            Record(match.LastAction);
+            hall.Finish(match.Winner, "Tempo esgotado");
+            hall.Sound(bot && loser == PieceColor.Light ? HallCue.Derrota : HallCue.Vitoria);
         }
 
         private void LateUpdate()
@@ -110,16 +128,22 @@ namespace XadrezRpg.Combat
         private void OnDestroy()
         {
             CancelSearch();
-            if (board != null) board.SelectionChanged -= Click;
+            if (board != null)
+            {
+                board.SelectionChanged -= Click;
+                board.HoverChanged -= Preview;
+                board.CanSelect = null;
+            }
             effects?.Dispose();
             presentation?.Dispose();
         }
         private bool HumanTurn => !busy && !match.Winner.HasValue && (!bot || match.Turn == PieceColor.Light);
         private void Click(BoardCoordinate at)
         {
-            if (hall && !hall.Playing) return;
+            if (!CanInteract) return;
             if (pressing || Time.frameCount <= ignoreDropThroughFrame) { Hints(); return; }
             if (!HumanTurn || match.IsResolving) { Hints(); return; }
+            if (Demo && !AllowLessonClick(at)) { Hints(); return; }
             if (pending.HasValue)
             {
                 FinishCard(at);
@@ -133,38 +157,86 @@ namespace XadrezRpg.Combat
             }
             if (selected != at)
             {
+                if (skill) noticeUntil = 0;
                 skill = false;
-                openedAt = Time.time;
+                openedAt = Now;
                 ResetFan();
             }
             selected = match.Units.TryGetValue(at, out var unit) && unit.Color == match.Turn ? at : (BoardCoordinate?)null;
-            if (selected.HasValue) hall?.Sound(hall.Art.selection);
+            if (selected.HasValue)
+            {
+                Cue(HallCue.Peca_Selecionar);
+                if (CanOfferCards && !unit.Evolved && RpgMatch.EvolutionOptions(unit.Type).Count > 0)
+                    Cue(HallCue.Carta_Aparecer, hall ? hall.Art.handDuration * .65f : 0, .65f);
+            }
             Hints();
         }
 
 
+        private void ToggleSkill()
+        {
+            if (!HumanTurn || !selected.HasValue || !match.Units.TryGetValue(selected.Value, out var unit) ||
+                !RpgMatch.HasTargetedSkill(unit) || (!CanInteract)) return;
+            skill = !skill;
+            noticeUntil = 0;
+            if (skill && match.SkillUnavailable(selected.Value) is string reason) Notify(reason);
+            Hints();
+        }
+
         private void Hints()
         {
-            if (!selected.HasValue && lastFrom.HasValue && lastTo.HasValue)
+            markers.Clear();
+            aimed.Clear();
+            if (!selected.HasValue || !match.Units.TryGetValue(selected.Value, out var unit))
             {
-                board.ShowMoveHints(lastFrom, new[] { lastTo.Value },
-                    lastWasAttack ? new[] { lastTo.Value } : Array.Empty<BoardCoordinate>());
+                if (lastFrom.HasValue && lastTo.HasValue)
+                    markers[lastFrom.Value] = markers[lastTo.Value] = TileHint.Previous;
+                if (Demo) MarkLessonStart(markers);
+                board.ShowHints(null, markers);
                 return;
             }
-            var actions = selected.HasValue ? match.Actions(selected.Value).Where(a => a.Skill == skill).ToArray() : Array.Empty<RpgAction>();
-            board.ShowMoveHints(selected, actions.Select(a => a.To), actions.Where(a => match.Units.TryGetValue(a.To, out var unit) && unit.Color != match.Turn).Select(a => a.To));
+            var from = selected.Value;
+            if (skill)
+                foreach (var at in match.SkillRange(from)) markers[at] = TileHint.Range;
+            foreach (var action in match.Actions(from))
+            {
+                if (action.Skill != skill || (Demo && !LessonAccepts(action))) continue;
+                aimed[action.To] = action;
+                bool support = skill && unit.Type == PieceType.Bishop;
+                var victim = match.TargetSquare(action);
+                bool attack = match.Units.TryGetValue(victim, out var target) && target.Color != match.Turn;
+                markers[action.To] = support ? TileHint.Support : attack ? TileHint.Attack : TileHint.Move;
+                if (victim != action.To) markers[victim] = TileHint.Previous;
+            }
+            board.ShowHints(from, markers);
+            Preview(board.Hovered);
+        }
+
+        private readonly List<BoardCoordinate> previewCells = new();
+        private void Preview(BoardCoordinate? hovered)
+        {
+            if (!HumanTurn || !selected.HasValue || pending.HasValue || (!CanInteract)) return;
+            foreach (var at in previewCells)
+                if (board.TryGetTile(at, out var old)) old.SetHint(old.Hint & ~TileHint.Effect);
+            previewCells.Clear();
+            if (!hovered.HasValue || !aimed.TryGetValue(hovered.Value, out var action)) return;
+            foreach (var at in match.PreviewImpact(action))
+            {
+                if (!board.TryGetTile(at, out var tile)) continue;
+                tile.SetHint(tile.Hint | TileHint.Effect);
+                previewCells.Add(at);
+            }
         }
 
         private IEnumerator RevealEvolution(BoardCoordinate at)
         {
             busy = true;
             board.ClearMoveHints();
-            effects.Play(Fx.Evolucao_Universal, at, contact: () =>
-            {
-                hall?.Sound(hall.Art.evolution);
-                Render();
-            });
-            while (effects.Pending || Time.timeScale == 0) yield return null;
+            float contact = effects.Play(Fx.Evolucao_Universal, at, contact: Render);
+            Cue(HallCue.Evolucao_Universal, contact);
+            while (effects.Pending || Frozen) yield return null;
+            if (Demo) AdvanceLesson();
+            else hall?.EndResolution(match.Turn);
             busy = false;
         }
 
@@ -192,16 +264,24 @@ namespace XadrezRpg.Combat
 
         private IEnumerator Resolve(RpgAction action)
         {
+            if (match.Winner.HasValue || match.IsResolving || (!Demo && hall && !hall.BeginResolution(match.Turn))) yield break;
             busy = true;
             CancelCard();
             board.ClearMoveHints();
             var mover = match.Units[action.From];
             bool botAction = bot && mover.Color == PieceColor.Dark;
             lastFrom = action.From; lastTo = action.To;
-            lastWasAttack = match.Units.TryGetValue(action.To, out var target) && target.Color != mover.Color;
-            board.ShowMoveHints(action.From, new[] { action.To }, lastWasAttack ? new[] { action.To } : Array.Empty<BoardCoordinate>());
+            bool castle = match.IsCastle(action);
+            var victimAt = match.TargetSquare(action);
+            bool lastWasAttack = match.Units.TryGetValue(victimAt, out var target) && target.Color != mover.Color;
+            markers.Clear();
+            markers[action.To] = action.Skill && mover.Type == PieceType.Bishop
+                ? TileHint.Support : lastWasAttack ? TileHint.Attack : TileHint.Move;
+            if (victimAt != action.To) markers[victimAt] = TileHint.Effect;
+            board.ShowHints(action.From, markers);
             status.text = (botAction ? "Bot: " : "") + RpgMatch.UnitName(mover) + " " + action.From + " → " + action.To;
-            if (botAction || action.Skill) yield return new WaitForSeconds(balance.actionPreviewDuration);
+            if (botAction) Notify(status.text);
+            if (botAction || action.Skill) yield return WaitSeconds(balance.actionPreviewDuration);
             bool stationary = RpgMatch.IsStationary(action, mover);
             var view = views[action.From];
             var start = view.transform.position;
@@ -209,10 +289,10 @@ namespace XadrezRpg.Combat
             board.TryGetTile(action.To, out var destination);
             Vector3 end = PieceView.LandingPoint(destination);
             bool valkyrie = mover.Type == PieceType.Queen && mover.Evolution == RpgEvolution.Standard;
-            bool slash = mover.Type == PieceType.Pawn && mover.Evolution == RpgEvolution.Standard;
+            bool slash = victimAt == action.To && mover.Type == PieceType.Pawn && mover.Evolution == RpgEvolution.Standard;
             bool thrust = action.Skill && mover.Evolution == RpgEvolution.Lancer;
             bool shot = action.Skill && mover.Type == PieceType.Rook;
-            float direction = mover.Color == PieceColor.Light ? 90 : -90;
+            float direction = (mover.Color == PieceColor.Light) != board.DarkAtBottom ? 90 : -90;
             float travel = Mathf.Atan2(end.y - start.y, end.x - start.x) * Mathf.Rad2Deg;
             float windup = 0;
             if (thrust) windup = effects.Play(Fx.Lanceiro_Estocada, action.To, from: action.From);
@@ -222,7 +302,25 @@ namespace XadrezRpg.Combat
                 windup = effects.Play(Fx.Necromante_Conjuracao, action.From);
             if (shot) windup = effects.Play(Fx.Catapulta_Disparo, action.From, travel);
 
-            if (!stationary)
+            float flight = windup > 0 ? windup : balance.jumpDuration;
+            if (shot) Cue(HallCue.Catapulta_Disparo, windup);
+            else if (thrust) Cue(HallCue.Lanceiro_Estocada, windup * .45f);
+            else if (action.Skill && mover.Evolution == RpgEvolution.Medusa) Cue(HallCue.Medusa_Petrificar, windup);
+            else if (action.Skill && mover.Evolution == RpgEvolution.Necromancer) Cue(HallCue.Necromante_Conjurar, windup);
+            else if (action.Skill && mover.Type == PieceType.Bishop)
+            {
+                float lead = hall ? hall.Lead(HallCue.Curandeiro_Cura) : 0;
+                if (lead > 0) { Cue(HallCue.Curandeiro_Cura,lead); yield return WaitSeconds(lead); }
+            }
+            else if (lastWasAttack) Cue(slash ? HallCue.Cavaleiro_Corte :
+                valkyrie ? HallCue.Valkiria_Ataque : HallCue.Ataque_Comum, flight);
+
+            if (castle)
+            {
+                var (corner, crossing) = RpgMatch.CastleRook(action.From, action.To);
+                yield return presentation.Castle(board, view, views[corner], action.To, crossing);
+            }
+            else if (!stationary)
             {
                 view.transform.SetParent(presentation.FlightLayer, true);
                 if (valkyrie) effects.Play(Fx.Valkiria_Rastro, action.To, travel, follow: (RectTransform)view.transform);
@@ -231,32 +329,34 @@ namespace XadrezRpg.Combat
             else
             {
                 if (windup > 0 || (lastWasAttack && !shot))
-                    yield return new WaitForSeconds(windup > 0 ? windup : balance.jumpDuration);
+                    yield return WaitSeconds(windup > 0 ? windup : balance.jumpDuration);
                 if (shot)
                 {
-                    hall?.Sound(hall.Art.launch);
                     yield return presentation.CatapultShot(view, views[action.To]);
                 }
             }
-            while (Time.timeScale == 0) yield return null;
+            while (Frozen) yield return null;
 
             if (!match.TryResolveImpact(action, out var impacts))
             {
                 view.PlaceOn(origin);
+                if (!Demo) hall?.EndResolution(match.Turn);
                 busy = false;
                 Hints();
                 yield break;
             }
-            if (hall)
+            if (shot) Cue(HallCue.Catapulta_Impacto);
+            else if (thrust) Cue(HallCue.Lanceiro_Impacto);
+            else if (!stationary && !lastWasAttack) Cue(HallCue.Peca_Pouso);
+            // One cue per outcome, even when a single slash hits several pieces.
+            if (impacts.Any(i => i.LifeDamage > 0)) Cue(HallCue.Dano_Recebido, gain: .48f);
+            if (impacts.Any(i => i.HealthAfter == 0)) Cue(HallCue.Peca_Derrota, balance.healthTransitionDuration);
+            foreach (bool wall in impacts.Where(i => i.ShieldAfter < i.ShieldBefore)
+                .Select(i => displayedUnits[i.At].Evolution == RpgEvolution.Wall).Distinct())
             {
-                var audio = hall.Art;
-                if (action.Skill && mover.Type == PieceType.Rook && audio.stoneImpact) hall.Sound(audio.stoneImpact);
-                else if (lastWasAttack && impacts.Count > 0) hall.Sound(audio.attack);
-                else if (!stationary) hall.Sound(audio.landing);
-                if (impacts.Any(i => i.HealthAfter < i.HealthBefore)) hall.Sound(audio.damage);
-                if (impacts.Any(i => i.HealthAfter > i.HealthBefore)) hall.Sound(audio.healing);
-                if (impacts.Any(i => i.ShieldAfter < i.ShieldBefore)) hall.Sound(audio.shield);
-                if (impacts.Any(i => i.HealthAfter == 0)) hall.Sound(audio.fall);
+                Cue(wall ? HallCue.Muralha_Bloqueio : HallCue.Escudo_Bloqueio);
+                if (impacts.Any(i => i.ShieldBroken && (displayedUnits[i.At].Evolution == RpgEvolution.Wall) == wall))
+                    Cue(wall ? HallCue.Muralha_Protecao_Quebra : HallCue.Escudo_Quebra, .14f);
             }
             var attack = shot ? Fx.Catapulta_Impacto : thrust ? Fx.Lanceiro_Impacto :
                 slash ? Fx.Cavaleiro_Corte : valkyrie ? Fx.Valkiria_Impacto : Fx.Impacto_Fisico;
@@ -270,49 +370,71 @@ namespace XadrezRpg.Combat
                     effects.Stone(evt.at, true);
                 }
             Record(match.LastAction);
-            if (action.Skill && (mover.Evolution == RpgEvolution.Medusa || mover.Evolution == RpgEvolution.Necromancer))
+            if (victimAt != action.To) Notify($"En passant • {action.From} → {action.To} • alvo em {victimAt}");
+            else if (castle || (action.Skill && (mover.Evolution == RpgEvolution.Medusa || mover.Evolution == RpgEvolution.Necromancer)))
                 Notify(match.LastAction);
             else if (botAction) Notify($"Bot • {RpgMatch.UnitName(mover)} {action.From} → {action.To}");
-            float resultUntil = Time.time + ((botAction || action.Skill) ? balance.actionResultDuration : 0);
+            float resultUntil = Now + ((botAction || action.Skill) ? balance.actionResultDuration : 0);
             Coroutine feedback = impacts.Count > 0 ? StartCoroutine(presentation.ShowImpacts(impacts, views)) : null;
             bool returned = !stationary && match.Units.TryGetValue(action.From, out var stillHere) && ReferenceEquals(stillHere, mover);
             if (returned)
             {
                 if (valkyrie) effects.Play(Fx.Valkiria_Rastro, action.From, travel + 180, follow: (RectTransform)view.transform);
                 yield return presentation.Arc(view.transform, end, start, balance.jumpDuration, balance.jumpHeight);
-                hall?.Sound(hall.Art.landing);
+                Cue(HallCue.Peca_Pouso);
             }
             if (!stationary) effects.Play(Fx.Pouso_Poeira, returned ? action.From : action.To, atImpact: true);
             if (feedback != null) yield return feedback;
-            if (Time.time < resultUntil)
-                yield return new WaitForSeconds(resultUntil - Time.time);
-            while (effects.Pending || Time.timeScale == 0) yield return null;
+            if (Now < resultUntil)
+                yield return WaitSeconds(resultUntil - Now);
+            while (effects.Pending || Frozen) yield return null;
             if (!stationary) view.PlaceOn(returned ? origin : destination);
             selected = null; skill = false;
             // Retire defeated views before showing a new occupant at the same coordinate.
             if (match.Events.Any(e => e.kind != ResolutionEvent.Petrified))
             {
                 Render();
+                bool summoned = false;
                 foreach (var evt in match.Events)
                     switch (evt.kind)
                     {
-                        case ResolutionEvent.Revived: effects.Play(Fx.Necromante_Ressurreicao, evt.at); break;
-                        case ResolutionEvent.Returned: effects.Play(Fx.Esqueleto_Retorno, evt.at); break;
-                        case ResolutionEvent.Summoned: effects.Play(Fx.Troia_Invocacao, evt.at); break;
-                        case ResolutionEvent.ExtraAction: effects.Play(Fx.Valkiria_Acao_Extra, evt.at); break;
+                        case ResolutionEvent.Revived: Cue(HallCue.Necromante_Ressuscitar, effects.Play(Fx.Necromante_Ressurreicao, evt.at)); break;
+                        case ResolutionEvent.Returned: Cue(HallCue.Esqueleto_Retorno, effects.Play(Fx.Esqueleto_Retorno, evt.at)); break;
+                        case ResolutionEvent.Summoned:
+                            float contact = effects.Play(Fx.Troia_Invocacao, evt.at);
+                            if (!summoned) Cue(HallCue.Troia_Invocacao,contact);
+                            summoned = true;
+                            break;
+                        case ResolutionEvent.ExtraAction: Cue(HallCue.Valkiria_Acao_Extra, effects.Play(Fx.Valkiria_Acao_Extra, evt.at)); break;
                     }
-                while (effects.Pending || Time.timeScale == 0) yield return null;
+                while (effects.Pending || Frozen) yield return null;
             }
             match.CompleteResolution();
             foreach (var evt in match.Events)
                 if (evt.kind == ResolutionEvent.Released)
                 {
+                    Record($"Petrificação encerrada em {evt.at}.");
+                    Cue(HallCue.Medusa_Libertar);
                     effects.Stone(evt.at, false);
                     effects.Play(Fx.Medusa_Libertar, evt.at, atImpact: true);
                 }
-            if (match.Winner.HasValue) hall?.Sound(bot && match.Winner == PieceColor.Dark ? hall.Art.defeat : hall.Art.victory);
+            if (match.Winner.HasValue) hall?.Sound(bot && match.Winner == PieceColor.Dark ? HallCue.Derrota : HallCue.Vitoria);
             Render();
-            while (effects.Pending || Time.timeScale == 0) yield return null;
+            while (effects.Pending || Frozen) yield return null;
+            if (Demo)
+            {
+                AdvanceLesson();
+                busy = false;
+                yield break;
+            }
+            // Keep the original clock transaction open through the mandatory board animation.
+            if (hall && !bot && !match.Winner.HasValue && board.DarkAtBottom != (match.Turn == PieceColor.Dark))
+            {
+                yield return board.TurnTo(match.Turn == PieceColor.Dark, hall.Art.boardTurnDuration);
+                Hints();
+            }
+            hall?.EndResolution(match.Turn, match.Winner.HasValue);
+            if (match.Winner.HasValue) hall?.Finish(match.Winner, "Rei derrotado");
             busy = false;
             if (bot && match.Turn == PieceColor.Dark && !match.Winner.HasValue) StartCoroutine(BotTurn());
         }
@@ -340,16 +462,23 @@ namespace XadrezRpg.Combat
             CancelSearch();
             busy = true;
             status.text = "Bot pensando…";
+            Notify(status.text);
             var game = match;
             int ticket = generation;
             var snapshot = game.Copy();
             var limits = balance.Profile(Difficulty).Snapshot();
+            float delay = balance.botDelay;
+            if (hall)
+            {
+                limits.milliseconds = hall.Clock.BotBudget(limits.milliseconds, balance.botReserveMs);
+                delay = Mathf.Min(delay, hall.Clock.BotBudget(int.MaxValue, balance.botReserveMs) / 1000f);
+            }
             var seed = botRandom.Next();
             search = new CancellationTokenSource();
             var token = search.Token;
             var task = Task.Run(() => RpgBot.Search(snapshot, limits, seed, token), token);
-            yield return new WaitForSeconds(balance.botDelay);
-            while (SameTurn(game, ticket) && (!task.IsCompleted || Time.timeScale == 0 || (hall && !hall.Playing)))
+            if (delay > 0) yield return new WaitForSeconds(delay);
+            while (SameTurn(game, ticket) && (!task.IsCompleted || Frozen || (!CanInteract)))
                 yield return null;
 
             if (ticket != generation) yield break;
@@ -381,11 +510,12 @@ namespace XadrezRpg.Combat
             if (plan.Purchase.HasValue)
             {
                 var purchase = plan.Purchase.Value;
-                if (!game.Evolve(purchase)) { busy = false; yield break; }
+                if (hall && !hall.BeginResolution(game.Turn)) yield break;
+                if (!game.Evolve(purchase)) { hall?.EndResolution(game.Turn); busy = false; yield break; }
                 var expected = game.PositionKey();
                 yield return RevealEvolution(purchase.At);
                 busy = true;
-                while (ticket == generation && (Time.timeScale == 0 || (hall && !hall.Playing))) yield return null;
+                while (ticket == generation && (Frozen || (!CanInteract))) yield return null;
                 if (ticket != generation) yield break;
                 if (!SameTurn(game, ticket) || game.PositionKey() != expected)
                 {
@@ -401,11 +531,7 @@ namespace XadrezRpg.Combat
             yield return Resolve(plan.Action);
         }
 
-        private void Record(string message)
-        {
-            history.Enqueue(message);
-            while (history.Count > 8) history.Dequeue();
-        }
+        private void Record(string message) { if (!Demo) hall?.Record(message); }
 
         private void Render()
         {
@@ -435,7 +561,7 @@ namespace XadrezRpg.Combat
                     view.GetComponent<Image>().color = effects.StoneTint;
                 effects.Stone(entry.Key, unit.PetrifiedTurns > 0);
             }
-            status.text = match.Winner.HasValue
+            status.text = match.TimedOut ? match.LastAction : match.Winner.HasValue
                 ? (bot ? (match.Winner == PieceColor.Light ? "Vitória!" : "Derrota!") : "Vitória das " + ColorName(match.Winner.Value)) + " Rei derrotado."
                 : "Vez das " + ColorName(match.Turn) + " • turno " + match.TurnNumber;
             Hints();
@@ -446,7 +572,7 @@ namespace XadrezRpg.Combat
         {
             string piece = RpgMatch.BaseName(unit.Type) + (unit.Color == PieceColor.Light ? " · Claras" : " · Escuras");
             piece += "\nClasse: " + (unit.Evolved ? RpgMatch.UnitName(unit) : "nenhuma");
-            piece += $"\nVida: {unit.Health}/{balance.Health(unit.Type)}  |  Dano: {match.UnitDamage(unit)}";
+            piece += $"\nVida: {unit.Health}/{match.MaxHealth(unit)}  |  Dano: {match.UnitDamage(unit)}";
             if (unit.Shield > 0) piece += $"\nEscudo: {unit.Shield}/{match.ShieldLimit(unit)}";
             if (unit.PetrifiedTurns > 0) piece += $"\nPetrificação • turnos restantes: {unit.PetrifiedTurns}";
             if (unit.Evolution == RpgEvolution.Necromancer || unit.Evolution == RpgEvolution.Medusa ||

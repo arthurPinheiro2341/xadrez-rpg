@@ -30,8 +30,12 @@ namespace XadrezRpg.Combat
         public bool Pending => active.Exists(p => !p.loop);
         public Color StoneTint => settings ? settings.stoneTint : Color.gray;
 
-        public BoardVfx(BoardView board, Transform layer)
+        private readonly bool demo;
+        private float Now => demo ? Time.unscaledTime : Time.time;
+
+        public BoardVfx(BoardView board, Transform layer, bool demo = false)
         {
+            this.demo = demo;
             this.board = board;
             this.layer = layer;
         }
@@ -60,7 +64,7 @@ namespace XadrezRpg.Combat
             float lead = atImpact ? entry.Contact : 0;
             var p = new Playback {
                 image = image, tile = tile, entry = entry, follow = follow, rotation = angle,
-                source = from.HasValue ? Tile(from.Value) : null, start = Time.time + delay - lead,
+                source = from.HasValue ? Tile(from.Value) : null, start = Now + delay - lead,
                 loop = effect == Fx.Medusa_Petrificada_Loop, contact = contact
             };
             if (p.loop) stones.Add(at, p);
@@ -86,11 +90,11 @@ namespace XadrezRpg.Combat
             for (int i = active.Count - 1; i >= 0; --i)
             {
                 var p = active[i];
-                float elapsed = Time.time - p.start;
+                float elapsed = Now - p.start;
                 if (elapsed < 0) continue;
                 if (p.loop) elapsed %= p.entry.Duration;
                 Sample(p, Mathf.Min(elapsed, p.entry.Duration));
-                if (p.contact != null && elapsed >= p.entry.Contact && Time.timeScale > 0)
+                if (p.contact != null && elapsed >= p.entry.Contact && (demo || Time.timeScale > 0))
                 {
                     var callback = p.contact;
                     p.contact = null;

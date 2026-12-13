@@ -53,7 +53,7 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.TryResolveImpact(action, out var hits), Is.True);
             CollectionAssert.AreEquivalent(new[]{At(2,4),At(4,4)}, hits.Select(i=>i.At));
             Assert.That(match.TryResolveImpact(action, out _), Is.False);
-            Assert.That(match.Units[At(2,4)].Health, Is.EqualTo(2));
+            Assert.That(match.Units[At(2,4)].Health, Is.EqualTo(config.Health(PieceType.Pawn) - config.slashDamage));
         }
 
         [Test] public void IncomeOnlyOnTurnChange()
@@ -102,7 +102,7 @@ namespace XadrezRpg.Tests.EditMode
             Empty(); Add(3,3,PieceType.Pawn,PieceColor.Light,true);
             for(int x=2;x<=4;x++) Add(x,4,PieceType.Pawn,PieceColor.Dark);
             match.Execute(new RpgAction(At(3,3),At(3,4),true));
-            for(int x=2;x<=4;x++) Assert.That(match.Units[At(x,4)].Health,Is.EqualTo(2));
+            for(int x=2;x<=4;x++) Assert.That(match.Units[At(x,4)].Health,Is.EqualTo(1));
         }
         [Test] public void HealerRestoresLifeWithoutMoving()
         {
@@ -117,13 +117,13 @@ namespace XadrezRpg.Tests.EditMode
             match.Execute(new RpgAction(At(3,3),At(4,5),true));
             Assert.That(match.Units.ContainsKey(At(4,5)),Is.False); Assert.That(match.Units[At(3,3)],Is.SameAs(catapult));
         }
-        [Test] public void CatapultShotDealsOneAndDoesNotKillHealthyPawn()
+        [Test] public void CatapultShotDealsThreeAndKillsHealthyPawn()
         {
             Empty(); Add(3,3,PieceType.Rook,PieceColor.Light,true);
             var target=Add(4,5,PieceType.Pawn,PieceColor.Dark);
             Assert.That(match.Execute(new RpgAction(At(3,3),At(4,5),true)),Is.True);
-            Assert.That(target.Health,Is.EqualTo(2));
-            Assert.That(match.LastAction,Does.Contain("1 de dano"));
+            Assert.That(target.Health, Is.Zero);
+            Assert.That(match.LastAction,Does.Contain("3 de dano"));
         }
         [Test] public void CatapultShotCannotReachBeyondTwoSquares()
         {
@@ -133,12 +133,12 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(target.Health,Is.EqualTo(3));
             Assert.That(match.Turn,Is.EqualTo(PieceColor.Light));
         }
-        [Test] public void CatapultNormalAttackStillDealsFour()
+        [Test] public void CatapultNormalAttackUsesItsOwnPower()
         {
             Empty(); Add(3,3,PieceType.Rook,PieceColor.Light,true);
             var target=Add(3,5,PieceType.Rook,PieceColor.Dark);
             Assert.That(match.Execute(new RpgAction(At(3,3),At(3,5))),Is.True);
-            Assert.That(target.Health,Is.EqualTo(3));
+            Assert.That(target.Health,Is.EqualTo(2));
         }
         [Test] public void TrojanSpawnsEvolvedPawnAfterOccupation()
         {
@@ -147,7 +147,9 @@ namespace XadrezRpg.Tests.EditMode
             match.Execute(new RpgAction(At(3,3),At(3,5)));
             Assert.That(match.Units[At(3,5)].Color,Is.EqualTo(PieceColor.Light));
             Assert.That(match.Units[At(2,4)].Evolved,Is.True);
-            Assert.That(match.Events.Single(), Is.EqualTo((ResolutionEvent.Summoned, At(2,4))));
+            Assert.That(match.Events.Count, Is.EqualTo(2));
+            Assert.That(match.Events[0], Is.EqualTo((ResolutionEvent.Summoned, At(2,4))));
+            Assert.That(match.Events[1], Is.EqualTo((ResolutionEvent.Summoned, At(3,4))));
         }
         [Test] public void ValkyrieBonusIsRestrictedAndDoesNotCreditIncome()
         {
@@ -159,18 +161,18 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.Execute(new RpgAction(At(3,5),At(4,5))),Is.True);
             Assert.That(match.Turn,Is.EqualTo(PieceColor.Dark));
         }
-        [Test] public void ValkyrieDealsThreeWhileNormalQueenDealsFive()
+        [Test] public void ValkyrieDealsFourWhileNormalQueenDealsFive()
         {
             Empty(); var queen=Add(3,3,PieceType.Queen,PieceColor.Light,true);
             var target=Add(3,5,PieceType.Rook,PieceColor.Dark);
-            Assert.That(match.ActionDamage(new RpgAction(At(3,3),At(3,5))),Is.EqualTo(3));
+            Assert.That(match.ActionDamage(new RpgAction(At(3,3),At(3,5))),Is.EqualTo(4));
             queen.Evolved=false;
             Assert.That(match.ActionDamage(new RpgAction(At(3,3),At(3,5))),Is.EqualTo(5));
             queen.Evolved=true;
             match.Execute(new RpgAction(At(3,3),At(3,5)));
-            Assert.That(target.Health,Is.EqualTo(4));
+            Assert.That(target.Health,Is.EqualTo(3));
             Assert.That(match.LastAction,Does.Contain("Valkíria"));
-            Assert.That(match.LastAction,Does.Contain("4 restante"));
+            Assert.That(match.LastAction,Does.Contain("3 restante"));
         }
         [TestCase(RpgDifficulty.Easy)]
         [TestCase(RpgDifficulty.Medium)]
@@ -207,9 +209,9 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(choice.Value.To,Is.EqualTo(At(3,4)));
         }
 
-        [TestCase(1, 1, 3, RpgEvolution.ShieldBearer)]
-        [TestCase(2, 0, 3, RpgEvolution.None)]
-        [TestCase(3, 0, 2, RpgEvolution.None)]
+        [TestCase(1, 2, 5, RpgEvolution.ShieldBearer)]
+        [TestCase(3, 0, 3, RpgEvolution.None)]
+        [TestCase(6, 0, 2, RpgEvolution.None)]
         public void ShieldAbsorbsOwnDamageAndBreaksWithoutChangingRemainingLife(int damage, int shield, int life, RpgEvolution evolution)
         {
             Empty();
@@ -339,7 +341,7 @@ namespace XadrezRpg.Tests.EditMode
             Assert.That(match.Actions(At(3,3)).Any(a => a.Skill), Is.False);
             Assert.That(match.Execute(new RpgAction(At(0,0), At(0,1))), Is.True);
             Assert.That(match.Execute(new RpgAction(At(3,5), At(3,3))), Is.True);
-            Assert.That(wall.Health, Is.EqualTo(6));
+            Assert.That(wall.Health, Is.EqualTo(config.muralha.maxHealth - 1));
             Assert.That(wall.Shield, Is.Zero);
             Assert.That(wall.Evolution, Is.EqualTo(RpgEvolution.Wall));
         }

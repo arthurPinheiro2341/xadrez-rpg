@@ -15,8 +15,12 @@ namespace XadrezRpg.Combat
         private readonly Font font;
         private readonly Sprite stone;
 
-        public RpgCombatPresentation(BoardView board, RpgBalance balance)
+        private readonly bool demo;
+        private float Delta => demo ? Time.unscaledDeltaTime : Time.deltaTime;
+
+        public RpgCombatPresentation(BoardView board, RpgBalance balance, bool demo = false)
         {
+            this.demo = demo;
             this.balance = balance;
             canvas = board.GetComponentInParent<Canvas>().rootCanvas;
             overlay = NewRect("Apresentação do combate", canvas.transform, Vector2.zero);
@@ -45,13 +49,36 @@ namespace XadrezRpg.Combat
                     visual.localRotation = Quaternion.Euler(0, 0, rotation * t);
                 }
                 yield return null;
-                elapsed += Time.deltaTime;
+                elapsed += Delta;
             }
             if (visual != null)
             {
                 visual.position = to;
                 visual.localRotation = Quaternion.Euler(0, 0, rotation);
             }
+        }
+
+        public IEnumerator Castle(BoardView board, PieceView king, PieceView rook,
+            BoardCoordinate destination, BoardCoordinate crossing)
+        {
+            board.TryGetTile(king.Coordinate, out var kingStart);
+            board.TryGetTile(rook.Coordinate, out var rookStart);
+            board.TryGetTile(destination, out var kingEnd);
+            board.TryGetTile(crossing, out var rookEnd);
+            king.transform.SetParent(overlay, true);
+            rook.transform.SetParent(overlay, true);
+            float duration = Mathf.Max(.01f, balance.jumpDuration);
+            for (float elapsed = 0; elapsed < duration; elapsed += Delta)
+            {
+                float t = Mathf.SmoothStep(0, 1, elapsed / duration);
+                king.transform.position = Vector3.Lerp(PieceView.LandingPoint(kingStart), PieceView.LandingPoint(kingEnd), t);
+                rook.transform.position = Vector3.Lerp(PieceView.LandingPoint(rookStart), PieceView.LandingPoint(rookEnd), t)
+                    + overlay.up * (4 * t * (1 - t) * balance.jumpHeight * overlay.lossyScale.y);
+                yield return null;
+            }
+            while (!demo && Time.timeScale == 0) yield return null;
+            king.PlaceOn(kingEnd);
+            rook.PlaceOn(rookEnd);
         }
 
         public IEnumerator CatapultShot(PieceView source, PieceView target)
@@ -102,10 +129,12 @@ namespace XadrezRpg.Combat
                 float progress = Mathf.SmoothStep(0, 1, elapsed / transition);
                 foreach (var view in feedback) view.Update(progress);
                 yield return null;
-                elapsed += Time.deltaTime;
+                elapsed += Delta;
             }
             foreach (var view in feedback) view.Update(1);
-            yield return new WaitForSeconds(Mathf.Max(0.05f, balance.healthHoldDuration));
+            float hold = Mathf.Max(.05f, balance.healthHoldDuration);
+            if (demo) yield return new WaitForSecondsRealtime(hold);
+            else yield return new WaitForSeconds(hold);
             foreach (var view in feedback)
             {
                 view.Root.gameObject.SetActive(false);
@@ -129,7 +158,7 @@ namespace XadrezRpg.Combat
                 if (impact.ShieldBefore > 0)
                     CreateBar(ui, Root, "Escudo", ui.balance.shieldColor, 15, out shield);
 
-                int loss = impact.HealthBefore - impact.HealthAfter;
+                int loss = impact.HealthAfter > impact.HealthBefore ? impact.HealthBefore - impact.HealthAfter : impact.LifeDamage;
                 int absorbed = impact.ShieldBefore - impact.ShieldAfter;
                 float textHeight = shield != null ? 27 : 18;
                 if (loss < 0)
@@ -168,7 +197,7 @@ namespace XadrezRpg.Combat
             public void Update(float progress)
             {
                 health.sizeDelta = new Vector2(Width * Mathf.Clamp01(
-                    Mathf.Lerp(impact.HealthBefore, impact.HealthAfter, progress) / impact.MaxHealth), 4);
+                    Mathf.Lerp((float)impact.HealthBefore / impact.MaxHealth, (float)impact.HealthAfter / impact.MaxHealthAfter, progress)), 4);
                 if (shield != null)
                     shield.sizeDelta = new Vector2(Width * Mathf.Clamp01(
                         Mathf.Lerp(impact.ShieldBefore, impact.ShieldAfter, progress) / impact.MaxShield), 4);

@@ -168,13 +168,7 @@ namespace XadrezRpg.Combat
 
             void Add(RpgMatch m, RpgPurchase? buy, RpgAction action, int first)
             {
-                // Diagonal Cavalier attacks already exist as ordinary pawn captures.
-                // Both choices have the same damage, targets, landing and turn outcome.
-                if (action.Skill && action.To.File != action.From.File)
-                {
-                    var unit = m.Units[action.From];
-                    if (unit.Type == PieceType.Pawn && unit.Evolution == RpgEvolution.Standard) return;
-                }
+                // Diagonal attacks and the area skill have different primary damage.
                 var plan = new BotPlan(buy, action);
                 var candidate = Rank(m, plan);
                 if (plan.Id == first) candidate = new Candidate(plan, candidate.order + 200000, candidate.tactical);
@@ -188,11 +182,11 @@ namespace XadrezRpg.Combat
                 int order = BotEvaluation.Center(a.To) - BotEvaluation.Center(a.From);
                 if (plan.Purchase.HasValue) order--;
                 bool tactical = a.Skill;
-                if (m.Units.TryGetValue(a.To, out var target))
+                if (m.Units.TryGetValue(m.TargetSquare(a), out var target))
                 {
                     tactical = true;
                     if (target.Color == u.Color)
-                        order += Math.Min(m.Rules.healAmount, m.Rules.Health(target.Type) - target.Health)
+                        order += Math.Min(m.Rules.healAmount, m.MaxHealth(target) - target.Health)
                             * (target.Type == PieceType.King ? 800 : 85);
                     else
                     {

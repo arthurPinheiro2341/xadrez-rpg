@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace XadrezRpg.Board
 {
     [RequireComponent(typeof(Image))]
-    public sealed class BoardTileView : MonoBehaviour, IPointerClickHandler
+    public sealed class BoardTileView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
     {
         [SerializeField] private BoardView board;
         [SerializeField] private BoardCoordinate coordinate;
@@ -13,11 +13,12 @@ namespace XadrezRpg.Board
         [SerializeField] private Text coordinateLabel;
         [SerializeField] private Color normalColor;
         [SerializeField] private Color selectedColor;
-        [SerializeField] private Color legalMoveColor = new Color(0.2f, 0.75f, 0.3f, 0.42f);
-        [SerializeField] private Color captureColor = new Color(0.92f, 0.18f, 0.16f, 0.48f);
+        private BoardIndicator indicator;
+        private bool hovered;
+        public TileHint Hint { get; private set; }
 
         public BoardCoordinate Coordinate => coordinate;
-        public bool IsSelected { get; private set; }
+        public bool IsSelected => (Hint & TileHint.Selected) != 0;
 
         private void Awake()
         {
@@ -57,33 +58,42 @@ namespace XadrezRpg.Board
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData.button == PointerEventData.InputButton.Left) board?.SelectTile(this);
+            if (eventData.button == PointerEventData.InputButton.Left && board &&
+                board.PointerBlocked?.Invoke(eventData.position) != true) board.SelectTile(this);
         }
 
-        public void SetSelected(bool selected)
+        public void OnPointerEnter(PointerEventData data) => Hover(true);
+        public void OnPointerExit(PointerEventData data) => Hover(false);
+
+        private void Hover(bool over)
         {
-            IsSelected = selected;
-            if (background != null)
-            {
-                background.color = selected ? selectedColor : normalColor;
-            }
+            hovered = over;
+            if (indicator) indicator.Set(Hint, hovered);
+            board?.Hover(coordinate, over);
         }
 
-        public void SetMoveHint(bool selected, bool legalMove, bool capture)
-        {
-            IsSelected = selected;
-            if (background == null)
-            {
-                return;
-            }
+        public void SetSelected(bool selected) => SetHint(selected ? TileHint.Selected : TileHint.None);
 
-            background.color = selected
-                ? selectedColor
-                : capture
-                    ? captureColor
-                    : legalMove
-                        ? legalMoveColor
-                        : normalColor;
+        public void SetMoveHint(bool selected, bool legalMove, bool capture) =>
+            SetHint(selected ? TileHint.Selected : capture ? TileHint.Attack : legalMove ? TileHint.Move : TileHint.None);
+
+        public void SetHint(TileHint value)
+        {
+            Hint = value;
+            if (background) background.color = normalColor;
+            if (!indicator && value != TileHint.None)
+            {
+                var marker = new GameObject("Indicador", typeof(RectTransform), typeof(BoardIndicator));
+                var rect = (RectTransform)marker.transform;
+                rect.SetParent(transform, false);
+                rect.SetAsFirstSibling();
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                indicator = marker.GetComponent<BoardIndicator>();
+                indicator.raycastTarget = false;
+            }
+            if (indicator) indicator.Set(value, hovered);
         }
     }
 }

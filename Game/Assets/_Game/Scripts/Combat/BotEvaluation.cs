@@ -74,8 +74,8 @@ namespace XadrezRpg.Combat
                 {
                     // A battered attacker with high damage can lose much more firepower
                     // on the next exchange than a pawn at the same health.
-                    int threat = u.Type == PieceType.Queen ? rules.Damage(u.Type) : power;
-                    value += w.exposure * threat * threat * u.Health / Math.Max(1, rules.Health(u.Type));
+                    int threat = power;
+                    value += w.exposure * threat * threat * u.Health / Math.Max(1, m.MaxHealth(u));
                 }
                 value += Ability(m, u);
                 if (u.PetrifiedTurns > 0) value -= u.PetrifiedTurns * (power * w.ability + w.initiative);
@@ -93,16 +93,17 @@ namespace XadrezRpg.Combat
                         if (w.assault > 0 && !move.Skill && u.Type != PieceType.King &&
                             Math.Abs(move.To.File - enemyKing.File) <= 1 && Math.Abs(move.To.Rank - enemyKing.Rank) <= 1)
                             entries++;
-                        if (!m.Units.TryGetValue(move.To, out var target)) continue;
+                        var targetSquare = m.TargetSquare(move);
+                        if (!m.Units.TryGetValue(targetSquare, out var target)) continue;
                         if (target.Color == u.Color)
                         {
-                            int healed = Math.Min(rules.healAmount, rules.Health(target.Type) - target.Health);
+                            int healed = Math.Min(rules.healAmount, m.MaxHealth(target) - target.Health);
                             bestHeal = Math.Max(bestHeal, healed * (target.Type == PieceType.King ? 3 : 1));
                             continue;
                         }
                         int hit = move.Skill ? m.ActionDamage(move) : power;
                         if (hit <= 0) continue;
-                        int i = move.To.ToDisplayIndex();
+                        int i = targetSquare.ToDisplayIndex();
                         if (seen[i] != serial) { attackers[i]++; seen[i] = serial; }
                         strongest[i] = Math.Max(strongest[i], hit);
                     }
@@ -158,9 +159,9 @@ namespace XadrezRpg.Combat
                 case RpgEvolution.Standard:
                     return u.Type switch
                     {
-                        PieceType.Knight => rules.Health(PieceType.Pawn) * w.health / 2 + w.ability,
-                        PieceType.Queen => (rules.Damage(u.Type) - m.UnitDamage(u)) * w.damage
-                            + rules.valkyrieBonusMoves * w.ability * 3,
+                        PieceType.Pawn => rules.slashDamage * w.ability,
+                        PieceType.Knight => rules.trojanCount * (rules.Health(PieceType.Pawn, RpgEvolution.Standard) * w.health / 2 + w.ability),
+                        PieceType.Queen => rules.valkyrieBonusMoves * w.ability * 3,
                         PieceType.Rook => rules.catapultDamage * w.ability,
                         PieceType.Bishop => rules.healAmount * w.ability,
                         _ => w.ability

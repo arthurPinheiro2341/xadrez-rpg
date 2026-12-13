@@ -1,4 +1,3 @@
-using System.Linq;
 using UnityEngine;
 using XadrezRpg.Board;
 using XadrezRpg.Pieces;
@@ -10,9 +9,9 @@ namespace XadrezRpg.Combat
         private RpgPurchase? pending;
         private RpgUnit pendingUnit;
         private int pendingTurn;
-        private bool pressing, dragging, showHistory;
+        private bool pressing, dragging;
         private float openedAt, noticeUntil;
-        private Vector2 pressPoint, historyScroll;
+        private Vector2 pressPoint;
         private string notice;
         private readonly float[] lift = new float[3];
         private static readonly Color Gold = new Color32(232, 181, 88, 255);
@@ -23,7 +22,7 @@ namespace XadrezRpg.Combat
         private void Notify(string message)
         {
             notice = message;
-            noticeUntil = Time.time + (hall ? hall.Art.messageSeconds : 3);
+            noticeUntil = Now + (hall ? hall.Art.messageSeconds : 3);
         }
 
         internal bool CancelCard()
@@ -41,20 +40,25 @@ namespace XadrezRpg.Combat
         }
 
         private bool CanTarget(RpgPurchase purchase) =>
-            HumanTurn && (!hall || hall.Playing) && selected == purchase.At &&
+            HumanTurn && CanInteract && selected == purchase.At &&
             match.TurnNumber == pendingTurn && match.Units.TryGetValue(purchase.At, out var unit) &&
             ReferenceEquals(unit, pendingUnit) && match.CanEvolve(purchase);
 
         private void PickCard(RpgPurchase purchase, Vector2 pointer)
         {
-            if (!HumanTurn || (hall && !hall.Playing) || selected != purchase.At || !match.CanEvolve(purchase)) return;
+            if (!HumanTurn || !CanInteract || selected != purchase.At) return;
+            if (!match.CanEvolve(purchase) || (Demo && (!CanOfferCards || purchase.Evolution != RpgEvolution.Lancer)))
+            {
+                hall?.InterfaceSound(HallCue.UI_Indisponivel);
+                return;
+            }
             pending = purchase;
             pendingUnit = match.Units[purchase.At];
             pendingTurn = match.TurnNumber;
             pressPoint = pointer;
             pressing = true;
             dragging = false;
-            hall?.Sound(hall.Art.click);
+            hall?.InterfaceSound(HallCue.Carta_Pegar);
         }
 
         private void FinishCard(BoardCoordinate? destination)
@@ -63,14 +67,19 @@ namespace XadrezRpg.Combat
             var purchase = pending.Value;
             bool valid = destination == purchase.At && CanTarget(purchase);
             CancelCard();
-            if (!valid || !match.Evolve(purchase))
+            if (!valid)
             {
+                hall?.InterfaceSound(HallCue.Carta_Devolver);
+                if (Demo) retryUntil = Now + 1.5f;
                 Notify("Solte sobre a peça selecionada.");
                 Hints();
                 return;
             }
+            if (!Demo && hall && !hall.BeginResolution(match.Turn)) return;
+            if (!match.Evolve(purchase)) { if (!Demo) hall?.EndResolution(match.Turn); return; }
+            hall?.InterfaceSound(HallCue.Carta_Aplicar);
             skill = false;
-            Record(purchase.At + " · " + RpgMatch.UnitName(match.Units[purchase.At]));
+            Record($"{(match.Turn == PieceColor.Light ? "Claras" : "Escuras")} evoluíram {purchase.At} para {RpgMatch.UnitName(match.Units[purchase.At])}.");
             StartCoroutine(RevealEvolution(purchase.At));
         }
 
@@ -199,7 +208,8 @@ namespace XadrezRpg.Combat
             float d = slot.height * .83f;
             Medal(new Vector2(slot.xMax - d / 2, slot.center.y), d, match.Coins[(int)side]);
             slot.width -= d + slot.width * .025f;
-            CardText(slot, light ? "Claras" : "Escuras", Mathf.RoundToInt(slot.height * .32f), Ivory, true);
+            slot.height *= .43f;
+            CardText(slot, light ? "Claras" : "Escuras", Mathf.RoundToInt(slot.height * .67f), Ivory, true);
         }
 
         private void DrawScore()
@@ -209,7 +219,7 @@ namespace XadrezRpg.Combat
             Wallet(PieceColor.Dark);
             Rect slot = hall.ScoreSlot(0);
             string player = match.Turn == PieceColor.Light ? "Claras" : bot ? "Bot · Escuras" : "Escuras";
-            string turn = match.Winner.HasValue ? status.text : $"Turno {match.TurnNumber}   •   {player}";
+            string turn = Demo ? "Como jogar   •   Treino" : match.Winner.HasValue ? status.text : $"Turno {match.TurnNumber}   •   {player}";
             CardText(slot, turn, Mathf.RoundToInt(slot.height * .42f), Paper, true);
         }
 
@@ -221,15 +231,19 @@ namespace XadrezRpg.Combat
             style.normal.textColor = Ivory;
             const float w = 296;
             var h = style.CalcHeight(new GUIContent(text), w-28) + 24;
-            var tip = new Rect(mouse.x + w + 22 > width ? mouse.x-w-18 : mouse.x+18,
-                Mathf.Clamp(mouse.y-h*.5f,8,height-h-8), w, h);
-            Frame(tip, Pine, Gold);
+            var rim = (RectTransform)board.transform.parent;
+            float half = rim.rect.width * rim.lossyScale.x * height / Screen.height * .5f;
+            float center = rim.position.x * width / Screen.width;
+            float x = !Demo && (mouse.x < center || hall.HistoryOpen) ? center-half-w-12 : center+half+12;
+            var tip = new Rect(Mathf.Clamp(x,8,width-w-8), Mathf.Clamp(mouse.y-h*.5f,8,height-h-8), w, h);
+            if (hall.Art.tooltipFrame) HallMenu.Slice(tip, hall.Art.tooltipFrame);
+            else Frame(tip, Pine, Gold);
             GUI.Label(Inset(tip,12), text, style);
         }
 
         private void OnGUI()
         {
-            if (match == null || !hall || !hall.Playing) return;
+            if (match == null || !hall || !CanInteract) return;
             if (pending.HasValue && !CanTarget(pending.Value)) CancelCard();
             float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1320f);
             if (scale <= 0) return;
@@ -241,36 +255,32 @@ namespace XadrezRpg.Combat
             GUI.matrix = Matrix4x4.Scale(Vector3.one * scale);
             float middle = width / 2;
 
-            DrawLog(width);
+            if (!Demo && !hall.HistoryOpen && Now < noticeUntil)
+            {
+                var toast = new Rect(width - 318, 82, 298, 76);
+                Frame(toast, Pine, Gold);
+                CardText(Inset(toast, 9), notice, 18, Paper, true);
+            }
             if (HumanTurn && selected.HasValue && match.Units.TryGetValue(selected.Value, out var unit))
             {
                 if (unit.Evolution == RpgEvolution.Necromancer)
                     DrawRevivePreview(unit.Color, unit.UsesLeft);
-                if (RpgMatch.HasTargetedSkill(unit) && unit.PetrifiedTurns == 0)
-                {
-                    var rect = new Rect(middle - 150, height - 88, 300, 60);
-                    Frame(rect, skill ? Paper : Pine, Gold);
-                    string actionLabel = unit.Evolution == RpgEvolution.Necromancer ? "Ressuscitar" : "Usar habilidade";
-                    Label(rect, skill ? "Cancelar habilidade" : actionLabel, 21, skill ? Ink : Paper, true);
-                    if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
-                    {
-                        if (!skill && !match.Actions(selected.Value).Any(action => action.Skill))
-                        {
-                            Notify(unit.Evolution == RpgEvolution.Necromancer && !match.ReviveTarget.HasValue
-                                ? "Nenhum aliado caído para reviver." : "Nenhum alvo ao alcance.");
-                        }
-                        else
-                        {
-                            skill = !skill;
-                            Hints();
-                        }
-                    }
-                }
-                if (!unit.Evolved) DrawHand(selected.Value, unit, middle, height, pointer, scale);
+                if (CanOfferCards && !unit.Evolved) DrawHand(selected.Value, unit, middle, height, pointer, scale);
             }
-            if (!busy && !pending.HasValue && HoveredUnit(pointer) is RpgUnit hovered)
+            if (!busy && !skill && !pending.HasValue && (Demo || !hall.OverHistory(pointer)) && HoveredUnit(pointer) is RpgUnit hovered)
                 PieceTooltip(pointer/scale,width,height,hovered);
             GUI.matrix = matrix;
+        }
+
+        internal void DrawSkillButton(float middle, float height)
+        {
+            if ((Demo && lessonStage != Stage.Skill) || !HumanTurn || !selected.HasValue || !match.Units.TryGetValue(selected.Value, out var unit) ||
+                !RpgMatch.HasTargetedSkill(unit)) return;
+            if (hall.DrawButton(new Rect(middle - 150, height - 88, 300, 60),
+                skill ? "Cancelar habilidade" : "Usar habilidade", skill)) ToggleSkill();
+            if (skill && (Now >= noticeUntil || hall.HistoryOpen) && (unit.PetrifiedTurns > 0 || match.HasBonus ||
+                (unit.Evolution == RpgEvolution.Medusa || unit.Evolution == RpgEvolution.Necromancer) && unit.UsesLeft <= 0))
+                Label(new Rect(middle - 220, height - 132, 440, 38), match.SkillUnavailable(selected.Value), 21, Ink, true);
         }
 
         private void DrawRevivePreview(PieceColor side, int uses)
@@ -300,35 +310,6 @@ namespace XadrezRpg.Combat
             int health = Mathf.Min(balance.reviveHealth, balance.Health(type));
             Label(new Rect(122, 138, 178, 32), RpgMatch.BaseName(type), 22, Paper, true);
             Label(new Rect(122, 170, 178, 56), $"{health} PV • sem classe\nUsos restantes: {uses}", 16, Paper);
-        }
-
-        private void DrawLog(float width)
-        {
-            float x = width - 310;
-            var toggle = new Rect(width - 156, 16, 136, 44);
-            Frame(toggle, Pine, Gold);
-            Label(toggle, showHistory ? "Fechar" : "Histórico", 17, Paper, true);
-            if (GUI.Button(toggle, GUIContent.none, GUIStyle.none))
-            {
-                showHistory = !showHistory;
-                GUIUtility.ExitGUI();
-            }
-            if (showHistory)
-            {
-                var area = new Rect(x, 72, 290, 390);
-                Frame(area, Pine, Gold);
-                GUILayout.BeginArea(Inset(area, 12));
-                historyScroll = GUILayout.BeginScrollView(historyScroll);
-                if (history.Count == 0) GUILayout.Label("Nenhuma jogada ainda.");
-                foreach (string item in history.Reverse()) GUILayout.Label(item, new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 17 });
-                GUILayout.EndScrollView();
-                GUILayout.EndArea();
-            }
-            else if (Time.time < noticeUntil || (bot && match.Turn == PieceColor.Dark && !match.Winner.HasValue))
-            {
-                Frame(new Rect(x, 72, 290, 148), Pine, Gold);
-                Label(new Rect(x + 10, 80, 270, 132), Time.time < noticeUntil ? notice : status.text, 17, Paper);
-            }
         }
 
         private static void CardText(Rect rect, string text, int size, Color color, bool bold = false)

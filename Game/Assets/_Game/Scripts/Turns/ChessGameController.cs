@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -71,7 +72,26 @@ namespace XadrezRpg.Turns
         }
 
         private BoardVfx classicEffects;
-        private void LateUpdate() => classicEffects?.Tick();
+        private RpgCombatPresentation presentation;
+        private bool castling;
+
+        private void LateUpdate()
+        {
+            if (presentation != null) presentation.FlightLayer.localScale = boardView.transform.parent.localScale;
+            classicEffects?.Tick();
+        }
+
+        private void OnTimeout(PieceColor loser)
+        {
+            if (!game.LoseOnTime(loser)) return;
+            pendingPromotionFrom = pendingPromotionTo = null;
+            promotionPanel.SetActive(false);
+            ClearSelection();
+            UpdateStatus();
+            menu.Sound(HallCue.Vitoria);
+            menu.Record(statusText.text);
+            menu.Finish(game.Winner, "Tempo esgotado");
+        }
 
         private void BeginMatch(int mode)
         {
@@ -85,12 +105,20 @@ namespace XadrezRpg.Turns
                 return;
             }
             game = new ChessGame();
+            if (!rpgBalance) rpgBalance = Resources.Load<RpgBalance>("RpgBalance");
+            presentation = new RpgCombatPresentation(boardView, rpgBalance);
+            menu.StartClock(rpgBalance, OnTimeout);
             classicEffects = new BoardVfx(boardView, boardView.transform.parent);
             RectTransform promotionRect = (RectTransform)promotionPanel.transform;
             promotionRect.anchorMin = promotionRect.anchorMax = new Vector2(0.5f, 0.5f);
             promotionRect.anchoredPosition = Vector2.zero;
             CacheInitialPieceViews();
+            boardView.CanSelect = () => menu.Playing && game.Status == ChessGameStatus.Active && !castling && !pendingPromotionFrom.HasValue;
             boardView.SelectionChanged += OnBoardSelectionChanged;
+            foreach (var button in new[] {queenPromotionButton,rookPromotionButton,bishopPromotionButton,knightPromotionButton})
+            {
+                button.gameObject.AddComponent<PromotionSound>().Bind(menu,button);
+            }
             queenPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Queen));
             rookPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Rook));
             bishopPromotionButton.onClick.AddListener(() => CompletePromotion(PieceType.Bishop));
@@ -104,15 +132,17 @@ namespace XadrezRpg.Turns
         private void OnDestroy()
         {
             classicEffects?.Dispose();
+            presentation?.Dispose();
             if (boardView != null)
             {
                 boardView.SelectionChanged -= OnBoardSelectionChanged;
+                boardView.CanSelect = null;
             }
         }
 
         private void OnBoardSelectionChanged(BoardCoordinate coordinate)
         {
-            if (!menu.Playing) return;
+            if (!menu.Playing || castling || game.Status != ChessGameStatus.Active) return;
             if (pendingPromotionFrom.HasValue || game.Status != ChessGameStatus.Active)
             {
                 RestoreMoveHints();
@@ -170,7 +200,7 @@ namespace XadrezRpg.Turns
 
         private void SelectPiece(BoardCoordinate coordinate)
         {
-            menu.Sound(menu.Art.selection);
+            menu.Sound(HallCue.Peca_Selecionar);
             selectedCoordinate = coordinate;
             selectedMoves = game.GetLegalMovesFrom(coordinate);
             RestoreMoveHints();
@@ -196,7 +226,7 @@ namespace XadrezRpg.Turns
 
         private void CompletePromotion(PieceType pieceType)
         {
-            if (!pendingPromotionFrom.HasValue || !pendingPromotionTo.HasValue)
+            if (!menu.Playing || game.Status != ChessGameStatus.Active || !pendingPromotionFrom.HasValue || !pendingPromotionTo.HasValue)
             {
                 return;
             }
@@ -211,13 +241,26 @@ namespace XadrezRpg.Turns
 
         private void ExecuteMove(BoardCoordinate from, BoardCoordinate to, PieceType promotion)
         {
+            if (!menu.BeginResolution(game.CurrentTurn)) return;
             if (!game.TryMove(from, to, promotion, out ChessMove executedMove))
             {
+                menu.EndResolution(game.CurrentTurn);
                 RestoreMoveHints();
                 UpdateStatus("Movimento inválido.");
                 return;
             }
 
+            string side = pieceViews[from].Color == PieceColor.Light ? "Claras" : "Escuras";
+            string action = executedMove.IsCastle ? (to.File == 6 ? "roque pequeno" : "roque grande")
+                : executedMove.IsEnPassant ? "captura en passant"
+                : PieceName(pieceViews[from].Type) + (executedMove.IsCapture ? " capturou" : " moveu");
+            string promoted = executedMove.Promotion.HasValue ? $" (promoção a {PieceName(executedMove.Promotion.Value)})" : "";
+            menu.Record($"{side}: {action} {from} → {to}{promoted}.");
+            if (executedMove.IsCastle)
+            {
+                StartCoroutine(AnimateCastle(from, to));
+                return;
+            }
             PieceView movingView = pieceViews[from];
             BoardCoordinate capturedCoordinate = executedMove.IsEnPassant
                 ? new BoardCoordinate(to.File, from.Rank)
@@ -232,26 +275,43 @@ namespace XadrezRpg.Turns
             pieceViews.Remove(from);
             MoveView(movingView, to, game.GetPiece(to).Type);
             pieceViews[to] = movingView;
-            menu.Sound(executedMove.IsCapture ? menu.Art.attack : menu.Art.landing);
+            menu.Sound(executedMove.IsCapture ? HallCue.Ataque_Comum : HallCue.Peca_Pouso);
             if (executedMove.IsCapture)
                 classicEffects.Play(BoardEffect.Impacto_Fisico, capturedCoordinate, atImpact: true);
             classicEffects.Play(BoardEffect.Pouso_Poeira, to, atImpact: true);
-            if (game.Status == ChessGameStatus.Checkmate) menu.Sound(menu.Art.victory);
 
-            if (executedMove.IsCastle)
-            {
-                int rookFromFile = to.File > from.File ? 7 : 0;
-                int rookToFile = to.File > from.File ? 5 : 3;
-                BoardCoordinate rookFrom = new BoardCoordinate(rookFromFile, from.Rank);
-                BoardCoordinate rookTo = new BoardCoordinate(rookToFile, from.Rank);
-                PieceView rookView = pieceViews[rookFrom];
-                pieceViews.Remove(rookFrom);
-                MoveView(rookView, rookTo, PieceType.Rook);
-                pieceViews[rookTo] = rookView;
-            }
 
             ClearSelection();
             UpdateStatus();
+            EndMove();
+        }
+
+        private void EndMove()
+        {
+            menu.EndResolution(game.CurrentTurn, game.Status != ChessGameStatus.Active);
+            if (game.Status == ChessGameStatus.Active) return;
+            if (game.Status == ChessGameStatus.Checkmate) menu.Sound(HallCue.Vitoria);
+            menu.Finish(game.Winner, game.Status == ChessGameStatus.Stalemate ? "Afogamento" : "Xeque-mate");
+        }
+
+        private IEnumerator AnimateCastle(BoardCoordinate from, BoardCoordinate to)
+        {
+            castling = true;
+            ClearSelection();
+            var (corner, crossing) = RpgMatch.CastleRook(from, to);
+            var king = pieceViews[from];
+            var rook = pieceViews[corner];
+            yield return presentation.Castle(boardView, king, rook, to, crossing);
+            pieceViews.Remove(from);
+            pieceViews.Remove(corner);
+            pieceViews[to] = king;
+            pieceViews[crossing] = rook;
+            classicEffects.Play(BoardEffect.Pouso_Poeira, to, atImpact: true);
+            classicEffects.Play(BoardEffect.Pouso_Poeira, crossing, atImpact: true);
+            menu.Sound(HallCue.Peca_Pouso);
+            castling = false;
+            UpdateStatus();
+            EndMove();
         }
 
         private void MoveView(PieceView view, BoardCoordinate destination, PieceType type)
@@ -329,6 +389,9 @@ namespace XadrezRpg.Turns
 
             switch (game.Status)
             {
+                case ChessGameStatus.Timeout:
+                    statusText.text = $"Tempo esgotado! As {ColorName(game.Winner.Value)} venceram.";
+                    break;
                 case ChessGameStatus.Checkmate:
                     statusText.text = $"Xeque-mate! {ColorName(game.Winner.Value)} venceram.";
                     break;

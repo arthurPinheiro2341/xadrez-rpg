@@ -6,7 +6,7 @@ Abra `Game/Assets/_Game/Scenes/Board.unity` e pressione Play. O menu oferece RPG
 
 Selecione uma peça do jogador da vez e clique no destino destacado. Passe o mouse sobre uma peça aliada ou inimiga para consultar classe, vida, dano, escudo e habilidade. Em ataques comuns, o dano ocorre quando o salto alcança o defensor. O atacante volta em arco à origem se o defensor sobreviver e ocupa o destino se ele cair. O tiro da catapulta e a estocada distante são estacionários. O turno só muda após a animação e o feedback. A ação extra da Valkíria continua no mesmo turno. A morte do Rei encerra a partida após a apresentação do golpe.
 
-Para evoluir, selecione sua peça e arraste a carta até ela ou clique na carta e depois na mesma peça. Esc cancela a escolha. Passe o mouse para ampliar a carta. Cada opção exibe preço e efeito. É permitida uma compra antes da ação principal por turno. O Rei não evolui. A compra preserva a vida atual. Jogador e bot usam as mesmas validações de compra e de ação.
+Para evoluir, selecione sua peça e arraste a carta até ela ou clique na carta e depois na mesma peça. Esc cancela a escolha. Passe o mouse para ampliar a carta. Cada opção exibe preço e efeito. É permitida uma compra antes da ação principal por turno. O Rei não evolui. A compra preserva o dano sofrido. Jogador e bot usam as mesmas validações de compra e de ação.
 
 Ative Usar habilidade para o corte frontal do Cavaleiro, a estocada do Lanceiro, a cura, a ressurreição, a petrificação ou o tiro da catapulta. Clique no alvo destacado. A Defesa Inabalável, a invocação de Troia e a ação extra da Valkíria são passivas. Os ataques comuns diagonais do Peão Cavaleiro também aplicam o corte frontal.
 
@@ -16,7 +16,7 @@ Selecione `Game/Assets/_Game/Resources/RpgBalance.asset` no Project. As listas s
 
 | Peça | Vida | Dano | Custo da classe |
 |---|---:|---:|---:|
-| Peão | 3 | 1 | 3 para cada classe |
+| Peão | 3 | 2 | 3 para cada classe |
 | Torre | 7 | 4 | 3 |
 | Cavalo | 6 | 3 | 4 |
 | Bispo | 5 | 3 | 3 |
@@ -25,16 +25,55 @@ Selecione `Game/Assets/_Game/Resources/RpgBalance.asset` no Project. As listas s
 
 Cada jogador recebe 1 ouro no início do próprio turno, incluindo o primeiro, até o limite de 10 de ouro. Saldo inicial antes da renda: zero. Consulta de movimentos, compra e conclusão de salto não creditam renda. Uma ação extra não inicia outro turno.
 
-Escolhas de protótipo para valores não fechados:
+## Balanceamento de 13/12/2026
 
-- Cavaleiro: dano básico em cada inimigo das três casas frontais, sem fogo amigo; não possui recarga além de consumir a ação.
-- Escudeiro: Defesa Inabalável absorve até 2 de dano próprio. O dano que exceder o saldo do escudo atinge a vida. Ao esgotar o escudo, volta a ser Peão comum com a vida restante e pode comprar uma evolução em um turno elegível. Campos `shieldBearerCost` e `shieldCapacity`.
-- Lanceiro: proposta nova para playtest. Conserva o movimento do Peão. A estocada causa 2 de dano na primeira peça inimiga à frente, até 2 casas. Um aliado bloqueia a habilidade. A uma casa, salta e ocupa o destino em caso de eliminação. A duas casas, permanece na origem. A estocada consome a ação do turno e não tem recarga adicional. Campos `lancerCost`, `lancerDamage` e `lancerRange` (1–2).
-- Curandeiro: cura direcionada de 3 pontos, até 2 casas pela distância máxima entre eixos; ignora obstáculos, admite autocura, nunca ultrapassa a vida máxima. A área de cura por rodadas fica para uma expansão futura.
-- Catapulta: tiro em qualquer direção até 2 casas pela mesma distância; ignora obstáculos, causa 1 de dano e permanece na origem. O ataque comum da Torre continua causando 4 de dano. Alcance e dano do tiro são configuráveis em `catapultRange` e `catapultDamage`.
-- Troia: ao morrer, cria exatamente um Peão Cavaleiro na primeira casa vizinha vazia. Busca da fileira inferior para superior, esquerda para direita; exclui a casa da morte. Se nenhuma estiver livre, não invoca. Não invoca após a morte do Rei.
-- Valkíria: atravessa obstáculos nas oito direções da Rainha, mas não aterrissa sobre aliado. Causa 3 de dano (configurável em `valkyrieDamage`); a Rainha comum conserva 5 de dano. Uma captura letal concede uma única ação adicional, restrita à mesma Valkíria; essa ação não encadeia novos bônus.
-- RPG: sem roque/en passant/xeque. Mantém o avanço duplo inicial e promove gratuitamente o Peão a Rainha comum na última fileira, preservando o dano sofrido. São decisões deste protótipo, separadas do clássico.
+A tabela compara a versão anterior com os novos valores iniciais. PV é a vida máxima. ATQ é o dano de um ataque comum sem absorção. A coluna final descreve o efeito separado do ATQ. Os custos e a renda continuam iguais.
+
+| Peça ou classe | PV antes → agora | ATQ antes → agora | Habilidade ou escudo |
+|---|---:|---:|---|
+| Peão | 3 → 3 | 1 → 2 | Avanço inicial e promoção |
+| Cavaleiro | 3 → 5 | 1 → 3 | Corte de 1 → 2 por inimigo |
+| Escudeiro | 3 → 5 | 1 → 2 | Escudo de 2 → 3 |
+| Lanceiro | 3 → 4 | 1 → 4 | Estocada de 2 → 2 |
+| Torre | 7 → 7 | 4 → 4 | — |
+| Muralha com Catapulta | 7 → 8 | 4 → 5 | Pedra de 1 → 3 |
+| Muralha | 7 → 10 | 4 → 4 | Escudo de 4 → 4 |
+| Cavalo | 6 → 6 | 3 → 3 | — |
+| Cavalo de Troia | 6 → 7 | 3 → 3 | Até 1 → 2 Cavaleiros |
+| Cavalo Esqueleto | 6 → 7 | 3 → 4 | Um retorno com 2 PV |
+| Bispo | 5 → 5 | 3 → 3 | — |
+| Curandeiro | 5 → 7 | 3 → 3 | Cura de 3 → 3 |
+| Necromante | 5 → 6 | 3 → 4 | Até dois usos, um aliado por turno com 1 PV |
+| Rainha | 8 → 8 | 5 → 5 | — |
+| Valkíria | 8 → 9 | 3 → 4 | Uma ação extra por abate, limitada a uma por turno |
+| Medusa | 8 → 10 | 5 → 5 | Uma petrificação de um turno |
+| Rei | 15 → 15 | 2 → 2 | Sem evolução |
+
+Em `RpgBalance.asset`, cada classe tem `maxHealth` e `attack` próprios. Mantive o ataque de várias classes de suporte e defesa no valor da peça base para compensar a resistência ou a habilidade. A Valkíria tem menos dano que a Rainha por conseguir saltar e encadear um segundo ataque.
+
+- A evolução preserva a quantidade de PV perdidos. Um Peão com 1/3 vira Cavaleiro com 3/5. A promoção gratuita a Rainha comum também preserva as feridas.
+- O Escudeiro absorve até `shieldCapacity` pontos. Primeiro se desconta o excedente do ataque da vida. Na quebra, a classe sai e os PV restantes ficam limitados ao máximo do Peão. Por exemplo, 5 PV viram 3 e 1 PV continua 1. Apenas o dano efetivo pode matar. A redução do teto não entra como dano no texto de impacto. A Muralha mantém a classe quando o escudo quebra.
+- O corte usa `slashDamage` nas três casas à frente, sem fogo amigo. Um ataque diagonal comum do Cavaleiro causa o ATQ no alvo e o corte nos demais inimigos da frente. Não soma os dois no mesmo alvo. O corte fica em 2 por poder atingir até três peças.
+- A estocada usa `lancerDamage` e `lancerRange`. Mantém 2 porque alcança uma peça até duas casas à frente e a primeira peça bloqueia. A uma casa o Lanceiro pode ocupar a casa do inimigo derrotado. A duas, fica parado.
+- A catapulta atira sem se mover e ignora obstáculos até duas casas pela distância máxima entre eixos. A pedra causa 3 antes da absorção por escudo. Ajuste `catapultRange` e `catapultDamage`. O Curandeiro recupera até `healAmount` PV dentro de `healRange`, respeitando o limite da classe, inclusive na autocura.
+- Troia procura até `trojanCount` casas vizinhas livres depois da ocupação pelo atacante, em ordem de fileira e depois coluna, sem usar a própria casa da morte. Cada Cavaleiro começa com os PV máximos da classe. Cada invocação gera seu próprio evento visual. A morte do Rei encerra o combate antes das invocações.
+- A Valkíria salta nas oito direções até a primeira torre de qualquer cor, inclusive Muralha e Catapulta. Pode atacar a própria torre bloqueadora se ela for inimiga. O bônus fica restrito à mesma Valkíria.
+
+## Roque e en passant
+
+Selecione o Rei e clique duas casas para o lado. No roque pequeno o Rei termina na coluna g e a torre em f. No grande ficam em c e d. O caminho precisa estar livre e as duas peças precisam estar nas casas iniciais, disponíveis e com direito ao roque. As duas animações usam o mesmo intervalo e consomem uma jogada.
+
+No RPG, só o Rei e as torres originais possuem esse direito. A primeira saída, mesmo um salto de ataque com retorno, gasta o direito. Evoluir ou disparar uma pedra sem sair da casa conserva o estado anterior. Peças criadas ou revividas não recebem o direito. Para cada etapa, projeta-se a ocupação com o Rei na origem, na travessia e no destino final com a torre já deslocada. Qualquer ataque legal com dano positivo de inimigo disponível, mesmo não letal, impede o roque. Inclui corte, estocada, catapulta e salto. Não se simulam compras futuras para esse teste. Inimigos petrificados não atacam. As demais jogadas do RPG não exigem escapar de xeque. O clássico mantém xeque, mate e afogamento.
+
+No turno de resposta ao avanço de duas casas, o Peão adjacente pode atacar na diagonal para a casa vazia atravessada. Peão, Cavaleiro, Escudeiro e Lanceiro podem realizar ou sofrer en passant porque conservam o movimento de Peão. Compras e consultas preservam a oportunidade. A primeira ação executada a consome, inclusive se conceder bônus. O golpe usa o ataque comum e atinge apenas o Peão que avançou, sem corte colateral. A barra e o impacto aparecem na casa ocupada. Se sobreviver, ambos permanecem nas casas originais. Se morrer, o atacante termina na diagonal vazia. No clássico a captura é direta.
+
+## Relógio dos três modos
+
+No menu principal ou em **Novo jogo**, abra **Relógio**, escolha **Sem limite** e clique em **Aplicar**. A opção vale para os dois lados nos três modos e permanece ao reiniciar. Sem contagem, não há incremento, aviso de tempo baixo ou derrota por tempo. O bot mantém o orçamento de análise da dificuldade. Ao voltar a **Com tempo**, os valores anteriores reaparecem.
+
+Em **Com tempo**, ajuste de 1 a 60 minutos por lado e de 0 a 60 segundos por turno. **Restaurar 7 min + 3 s** repõe o padrão. **Aplicar** salva a última escolha em PlayerPrefs. Cancelar descarta a edição. A configuração é igual para ambos os lados, fica fixa na partida e se repete ao reiniciar. **Novo jogo** permite alterá-la. O relógio ativo fica dourado e sublinhado. O aviso vermelho começa em 30 s (`lowTimeSeconds`). A referência é `Time.realtimeSinceStartupAsDouble`. A pausa oficial e as animações obrigatórias suspendem a cobrança. O tempo de escolha da promoção, das cartas e de busca do bot conta. A contagem começa ao entrar na partida. Reiniciar cria saldos novos. Voltar ao menu encerra a contagem.
+
+Ao aceitar uma ação, primeiro se desconta o tempo transcorrido. Se o saldo chegou a zero, vence o adversário e a ação é rejeitada. Uma vez aceita, a resolução fica protegida até o fim da animação. Só a passagem efetiva para o adversário credita o incremento escolhido (padrão de 3 s). Compras, ações extras e fim da partida não dão incremento. O tempo real não avança em cópias da busca. A IA usa no máximo um terço do saldo disponível e tenta reservar `botReserveMs` (200 ms) para a execução, respeitando também o limite do perfil. A reserva não dá tempo adicional.
 
 O salto usa `jumpDuration` (0,35 s) e `jumpHeight` (45 unidades de Canvas). A barra temporária aparece no impacto, com a vida anterior, e transita para a vida final em `healthTransitionDuration` (0,35 s). Ela exibe o resultado por `healthHoldDuration` (0,45 s), inclusive a barra vazia antes de remover a peça derrotada. Escudo e vida têm barras e textos distintos. As cores são ajustáveis em `healthColor`, `damageColor`, `shieldColor` e `barBackgroundColor`. Comandos e reinício ficam bloqueados durante a animação, o resultado e a resposta do bot.
 
@@ -68,23 +107,19 @@ Na Unity, abra **Window > General > Test Runner**. Execute as suítes **EditMode
 
 ## Apresentação do terraço
 
-O menu e a partida usam `Assets/_Game/Sprites/Scenery/Arena_Terraco.png`. A mesa livre recebe o tabuleiro no Canvas. Ajuste altura, deslocamento, cartas e iluminação em `Assets/_Game/Resources/HallSettings.asset`. Confira a seleção nos cantos da grade após qualquer ajuste.
-As duas músicas e as três variantes de movimento e ataque estão associadas. Para completar a sonorização, coloque os WAVs em `Assets/_Game/Audio/SFX/` e arraste cada arquivo ao campo correspondente em HallSettings.
+O menu usa o fundo de `Sprites/UI/InterfaceMedieval`. O tabuleiro da partida continua no Canvas sobre a mesa. Em `Assets/_Game/Resources/HallSettings.asset`, ajuste o cenário, as referências de sprites, a elevação dos botões (`buttonLift`), a duração do destaque (`buttonTransition`) e a do giro (`boardTurnDuration`, 0,3 s).
 
-| Arquivo sugerido | Campo |
-|---|---|
-| UI_Hover.wav | Hover |
-| UI_Click.wav | Click |
-| Peca_Selecao.wav | Selection |
-| Dano.wav | Damage |
-| Peca_Derrota.wav | Fall |
-| Catapulta_Disparo.wav | Launch |
-| Catapulta_Impacto.wav | Stone Impact |
-| Cura.wav | Healing |
-| Evolucao.wav | Evolution |
-| Escudo_Bloqueio.wav | Shield |
-| Vitoria.wav | Victory |
-| Derrota.wav | Defeat |
+No RPG local o giro ocorre depois dos efeitos, somente quando o lado muda. Durante o giro os dois relógios ficam suspensos e os comandos bloqueados. A ação extra da Valkíria conserva a orientação. Contra o bot e no clássico as claras ficam embaixo.
+
+O ponto indica movimento, o anel indica ataque e o anel com cruz indica suporte. Em **Usar habilidade**, os cantos marcados mostram o alcance mesmo sem alvo ou sem usos. Passe o cursor sobre um alvo válido para conferir a área afetada. A execução continua limitada às ações legais da partida.
+
+**Histórico** abre e fecha o registro. No resultado, **Reiniciar** repete o modo e a dificuldade, **Novo jogo** permite escolher outros e **Voltar ao menu** encerra a sessão. Use Tab ou as setas para percorrer os botões e Enter ou espaço para ativá-los.
+
+A altura desejada da moldura é 59,6% da tela (`boardHeight`). O limite superior acompanha a mesa. A mão usa a borda inferior da moldura nas duas orientações para reservar a elevação e a ampliação (`hoverLift`, `hoverZoom`). A abertura da mão não reposiciona o tabuleiro.
+
+**Como jogar** inicia uma demonstração com cinco peças e sem relógio. Mova o Peão claro de e2 para e3, ataque d4 duas vezes, selecione o Peão em d4 e aplique o Lanceiro por arraste ou clique. Use a habilidade no alvo marcado. A demonstração usa o combate real e respostas programadas do Rei escuro. Se entrar pela pausa, **Sair do tutorial** devolve a partida ainda pausada. A posição, os saldos, o histórico e a orientação ficam no tabuleiro original.
+
+Veja o [mapa de sons, variações e impactos](Audio.md) para ajustar a mixagem e conferir os arquivos do pacote R01.
 
 ### Conferência na Unity
 

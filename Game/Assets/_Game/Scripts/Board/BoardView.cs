@@ -36,6 +36,68 @@ namespace XadrezRpg.Board
         public BoardCoordinate? SelectedCoordinate => selectedTile != null ? selectedTile.Coordinate : null;
 
         public event Action<BoardCoordinate> SelectionChanged;
+        public event Action<BoardCoordinate?> HoverChanged;
+        public Func<bool> CanSelect { get; set; }
+        public Func<Vector2, bool> PointerBlocked { get; set; }
+        public bool IsTurning { get; private set; }
+        public bool DarkAtBottom { get; private set; }
+        public BoardCoordinate? Hovered { get; private set; }
+        private bool AcceptsInput => !IsTurning && (CanSelect == null || CanSelect());
+
+        internal void Hover(BoardCoordinate at, bool over)
+        {
+            if (!over && Hovered != at) return;
+            Hovered = over && AcceptsInput ? at : null;
+            HoverChanged?.Invoke(Hovered);
+        }
+
+        public bool ContainsPoint(BoardCoordinate at, Vector2 screen) =>
+            !IsTurning && TryGetTile(at, out var tile) &&
+            RectTransformUtility.RectangleContainsScreenPoint((RectTransform)tile.transform, screen);
+
+        // Board Frame contains the artwork and the grid only. A tile is its own upright
+        // container for pieces, text, shield badges, indicators and UI raycasts.
+        public System.Collections.IEnumerator TurnTo(bool dark, float duration)
+        {
+            if (IsTurning || dark == DarkAtBottom) yield break;
+            IsTurning = true;
+            Hovered = null;
+            ClearMoveHints();
+            float start = DarkAtBottom ? 180 : 0;
+            float end = dark ? 180 : 0;
+            for (float elapsed = 0; elapsed < duration; elapsed += Time.deltaTime)
+            {
+                Orient(Mathf.SmoothStep(start, end, elapsed / duration));
+                yield return null;
+            }
+            while (Time.timeScale == 0) yield return null;
+            Orient(end);
+            DarkAtBottom = dark;
+            IsTurning = false;
+        }
+
+        private void Orient(float degrees)
+        {
+            transform.parent.localRotation = Quaternion.Euler(0, 0, degrees);
+            Quaternion upright = Quaternion.Inverse(transform.localRotation * transform.parent.localRotation);
+            foreach (var tile in tiles) tile.transform.localRotation = upright;
+        }
+
+        public void ShowHints(BoardCoordinate? selected, IReadOnlyDictionary<BoardCoordinate, TileHint> markers)
+        {
+            selectedTile = null;
+            foreach (BoardTileView tile in tiles)
+            {
+                TileHint hint = TileHint.None;
+                markers?.TryGetValue(tile.Coordinate, out hint);
+                if (tile.Coordinate == selected)
+                {
+                    selectedTile = tile;
+                    hint |= TileHint.Selected;
+                }
+                tile.SetHint(hint);
+            }
+        }
 
         private void Awake()
         {
@@ -130,7 +192,7 @@ namespace XadrezRpg.Board
 
         public bool TrySelect(BoardCoordinate coordinate)
         {
-            if (!TryGetTile(coordinate, out BoardTileView tile))
+            if (!AcceptsInput || !TryGetTile(coordinate, out BoardTileView tile))
             {
                 return false;
             }
@@ -141,7 +203,7 @@ namespace XadrezRpg.Board
 
         public void SelectTile(BoardTileView tile)
         {
-            if (tile == null || !tiles.Contains(tile))
+            if (!AcceptsInput || tile == null || !tiles.Contains(tile))
             {
                 return;
             }
@@ -182,7 +244,7 @@ namespace XadrezRpg.Board
 
         public void ClearMoveHints()
         {
-            ShowMoveHints(null, null, null);
+            ShowHints(null, null);
         }
 
         public Vector3 GetTileCenterWorldPosition(BoardCoordinate coordinate)
