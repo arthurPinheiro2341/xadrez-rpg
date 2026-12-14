@@ -116,7 +116,7 @@ MonoBehaviour:
     maxHealth: 8
     attack: 5
   muralha:
-    maxHealth: 10
+    maxHealth: 8
     attack: 4
   troia:
     maxHealth: 7
@@ -132,7 +132,7 @@ MonoBehaviour:
     attack: 4
   valkiria:
     maxHealth: 9
-    attack: 4
+    attack: 2
   medusa:
     maxHealth: 10
     attack: 5
